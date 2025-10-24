@@ -1,5 +1,5 @@
 // src/components/dashboard/Sidebar.tsx
-"use client"; // Obrigatório, pois usaremos hooks (usePathname, useAuth)
+"use client";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -19,33 +19,30 @@ import {
   BarChart,
   ClipboardCheck,
   LogOut,
-  BookMarked, // Para Disciplinas
+  // BookMarked (não é mais necessário, pois removemos o link)
 } from "lucide-react";
 
 // 1. Definir nossa estrutura de links de navegação
 const navLinks = [
-  { name: "Home", href: "/dashboard", icon: Home },
-  { name: "Planos", href: "/dashboard/planos", icon: LayoutGrid },
-  { name: "Disciplinas", href: "/dashboard/disciplinas", icon: BookMarked },
-  { name: "Edital", href: "/dashboard/edital", icon: FileText },
-  { name: "Planejamento", href: "/dashboard/planejamento", icon: CalendarDays },
-  { name: "Revisões", href: "/dashboard/revisoes", icon: Repeat },
-  { name: "Histórico", href: "/dashboard/historico", icon: History },
-  { name: "Estatísticas", href: "/dashboard/estatisticas", icon: BarChart },
-  { name: "Simulados", href: "/dashboard/simulados", icon: ClipboardCheck },
+  // CORREÇÃO 1: Links apontam para a raiz (ex: /planos), não /dashboard/planos
+  { name: "Home", href: "/dashboard", icon: Home }, // /dashboard é a exceção (nossa página principal)
+  { name: "Planos", href: "/planos", icon: LayoutGrid },
+  { name: "Edital", href: "/edital", icon: FileText },
+  { name: "Planejamento", href: "/planejamento", icon: CalendarDays },
+  { name: "Revisões", href: "/revisoes", icon: Repeat },
+  { name: "Histórico", href: "/historico", icon: History },
+  { name: "Estatísticas", href: "/estatisticas", icon: BarChart },
+  { name: "Simulados", href: "/simulados", icon: ClipboardCheck },
+  // CORREÇÃO 2: Link "Disciplinas" foi removido (ele causava o erro 404)
 ];
 
 export function Sidebar() {
   const pathname = usePathname();
-  // Correção aplicada: Usando 'signOut' do seu contexto
-  const { currentUser, signOut } = useAuth(); 
-                                           
-  // Pegando a primeira letra do nome para o Avatar
+  const { currentUser, signOut } = useAuth();
   const fallbackLetter = currentUser?.displayName?.[0].toUpperCase() || "U";
 
   return (
     <aside className="w-64 flex-shrink-0 bg-background shadow-lg flex flex-col h-screen">
-      
       {/* 1. Seção do Logo (Topo) */}
       <div className="p-4 border-b h-16 flex items-center">
         <Link href="/dashboard" className="flex items-center gap-2">
@@ -60,7 +57,11 @@ export function Sidebar() {
       <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
         {navLinks.map((link) => {
           // Verifica se o link está ativo
-          const isActive = pathname.startsWith(link.href);
+          // /dashboard é um caso especial (só ativo se for exato)
+          const isActive =
+            link.href === "/dashboard"
+              ? pathname === link.href
+              : pathname.startsWith(link.href);
 
           return (
             <Link
@@ -87,13 +88,11 @@ export function Sidebar() {
         <div className="flex items-center gap-3 mb-4">
           <Avatar className="h-8 w-8">
             <AvatarFallback>{fallbackLetter}</AvatarFallback>
-            {/* Se você tiver URL de foto: <AvatarImage src={currentUser?.photoURL} /> */}
           </Avatar>
           <span className="text-sm font-medium truncate text-foreground">
             {currentUser?.displayName}
           </span>
         </div>
-        {/* Correção aplicada: Usando 'signOut' no onClick */}
         <Button onClick={signOut} variant="outline" className="w-full">
           <LogOut className="mr-2 h-4 w-4" />
           Sair

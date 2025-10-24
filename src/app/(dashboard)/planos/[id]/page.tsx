@@ -4,59 +4,92 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/auth-context";
 import { db } from "@/lib/firebase/config";
-import { doc, getDoc } from "firebase/firestore";
-import { StudyPlan } from "@/types/types"; // Reutilizando nosso tipo
+import {
+  doc,
+  getDoc,
+  collection, // <--- ADICIONADO
+  query, // <--- ADICIONADO
+  orderBy, // <--- ADICIONADO
+  onSnapshot, // <--- ADICIONADO
+} from "firebase/firestore";
+// CORREÇÃO 1: Importar 'Discipline' junto com 'StudyPlan'
+import { StudyPlan, Discipline } from "@/types/types";
 import { useParams } from "next/navigation";
-import { Loader2, Calendar } from "lucide-react";
+// CORREÇÃO 2: Importar mais ícones
+import { Loader2, Calendar, BookOpenCheck, ListTodo } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
-// Esta página é para os detalhes de UM plano (tela 08.15.08.jpg)
+// --- CORREÇÃO 3: Importar seus componentes de Disciplina ---
+import { CreateDisciplineDialog } from "@/components/dashboard/planos/CreateDisciplineDialog";
+import { DisciplineCard } from "@/components/dashboard/planos/DisciplineCard";
+
 export default function PlanoDetalhePage() {
   const { currentUser } = useAuth();
-  const params = useParams(); // Hook do Next.js para pegar parâmetros da URL
+  const params = useParams();
   const [plan, setPlan] = useState<StudyPlan | null>(null);
+  // --- CORREÇÃO 4: Adicionar estado para as disciplinas ---
+  const [disciplines, setDisciplines] = useState<Discipline[]>([]);
   const [loading, setLoading] = useState(true);
-  
-  // O 'id' vem do nome da pasta: [id]
-  const { id: planId } = params; 
+
+  const { id: planId } = params;
 
   useEffect(() => {
     if (!currentUser || !planId) return;
 
-    const fetchPlan = async () => {
-      setLoading(true);
-      try {
-        // Referência direta ao documento do plano
-        const planDocRef = doc(db, "users", currentUser.uid, "plans", planId as string);
-        const docSnap = await getDoc(planDocRef);
+    setLoading(true);
+    const planDocRef = doc(
+      db,
+      "users",
+      currentUser.uid,
+      "plans",
+      planId as string
+    );
 
-        if (docSnap.exists()) {
-          setPlan({ id: docSnap.id, ...docSnap.data() } as StudyPlan);
-        } else {
-          console.error("Plano não encontrado!");
-          // Você pode redirecionar ou mostrar uma página "Não Encontrado"
-        }
-      } catch (error) {
-        console.error("Erro ao buscar plano:", error);
-      } finally {
-        setLoading(false);
+    // 1. Busca os dados do plano (só uma vez)
+    const fetchPlan = async () => {
+      const docSnap = await getDoc(planDocRef);
+      if (docSnap.exists()) {
+        setPlan({ id: docSnap.id, ...docSnap.data() } as StudyPlan);
+      } else {
+        console.error("Plano não encontrado!");
       }
     };
 
     fetchPlan();
+
+    // --- CORREÇÃO 5: Adicionar lógica para buscar disciplinas em tempo real ---
+    const disciplinesRef = collection(planDocRef, "disciplines");
+    const q = query(disciplinesRef, orderBy("createdAt", "desc"));
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const disciplinesData: Discipline[] = [];
+        snapshot.forEach((doc) => {
+          disciplinesData.push({ id: doc.id, ...doc.data() } as Discipline);
+        });
+        setDisciplines(disciplinesData);
+        setLoading(false); // Parar o loading SÓ DEPOIS que as disciplinas chegarem
+      },
+      (error) => {
+        console.error("Erro ao buscar disciplinas: ", error);
+        setLoading(false);
+      }
+    );
+
+    return () => unsubscribe(); // Limpa o "ouvinte"
   }, [currentUser, planId]);
 
   if (loading) {
-    return <DashboardSkeleton />; // Mostra um skeleton enquanto carrega
+    return <DashboardSkeleton />;
   }
 
   if (!plan) {
     return <div>Plano não encontrado.</div>;
   }
 
-  // Formata a data
   const formattedDate = plan.targetDate
     ? format(plan.targetDate.toDate(), "dd 'de' MMMM, yyyy", { locale: ptBR })
     : "Sem data";
@@ -73,46 +106,69 @@ export default function PlanoDetalhePage() {
           </p>
         </div>
         <div className="flex space-x-2">
-          {/* Aqui entrarão os botões de "Adicionar Disciplina", "Editar", "Excluir" */}
-          <button className="px-4 py-2 bg-primary text-primary-foreground rounded-lg">
-            + Nova Disciplina
-          </button>
+          {/* --- CORREÇÃO 6: Substituir o botão pelo componente Dialog --- */}
+          <CreateDisciplineDialog planId={plan.id} />
         </div>
       </div>
 
       {/* KPIs (Resumo de Progresso) */}
-      <div className="grid grid-cols-3 gap-4 mb-8">
+      {/* (Atualizado com melhores ícones e dados) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
         <div className="p-4 bg-background rounded-lg shadow">
-          <h3 className="text-sm font-medium text-muted-foreground">Horas Estudadas</h3>
+          <h3 className="text-sm font-medium text-muted-foreground">
+            Horas Estudadas
+          </h3>
           <p className="text-2xl font-bold">0h 00m</p>
         </div>
-        <div className="p-4 bg-background rounded-lg shadow">
-          <h3 className="text-sm font-medium text-muted-foreground">Tópicos Concluídos</h3>
-          <p className="text-2xl font-bold">
-            {plan.summary_stats.completedTopics} / {plan.summary_stats.totalTopics}
-          </p>
+        <div className="p-4 bg-background rounded-lg shadow flex items-center gap-4">
+          <ListTodo className="h-8 w-8 text-primary" />
+          <div>
+            <h3 className="text-sm font-medium text-muted-foreground">Tópicos</h3>
+            <p className="text-2xl font-bold">
+              {plan.summary_stats.completedTopics || 0} /{" "}
+              {plan.summary_stats.totalTopics || 0}
+            </p>
+          </div>
         </div>
-        <div className="p-4 bg-background rounded-lg shadow">
-          <h3 className="text-sm font-medium text-muted-foreground">Disciplinas</h3>
-          <p className="text-2xl font-bold">{plan.summary_stats.totalDisciplines}</p>
+        <div className="p-4 bg-background rounded-lg shadow flex items-center gap-4">
+          <BookOpenCheck className="h-8 w-8 text-primary" />
+          <div>
+            <h3 className="text-sm font-medium text-muted-foreground">
+              Disciplinas
+            </h3>
+            <p className="text-2xl font-bold">
+              {plan.summary_stats.totalDisciplines || 0}
+            </p>
+          </div>
         </div>
       </div>
 
-      {/* Lista de Disciplinas (Próximo passo) */}
+      {/* --- CORREÇÃO 7: Substituir o placeholder pela lista real --- */}
       <div>
         <h2 className="text-2xl font-semibold mb-4">Disciplinas</h2>
-        <div className="p-8 text-center bg-background rounded-lg shadow">
-          <p className="text-muted-foreground">
-            Em breve: A lista de disciplinas deste plano aparecerá aqui.
-          </p>
+
+        {disciplines.length === 0 && (
+          <div className="p-8 text-center bg-background rounded-lg shadow">
+            <p className="text-muted-foreground">
+              Nenhuma disciplina adicionada ainda.
+            </p>
+            <p className="text-muted-foreground text-sm">
+              Clique em "+ Nova Disciplina" para começar.
+            </p>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {disciplines.map((discipline) => (
+            <DisciplineCard key={discipline.id} discipline={discipline} />
+          ))}
         </div>
       </div>
     </div>
   );
 }
 
-
-// Componente Skeleton para esta página
+// Componente Skeleton (sem mudanças)
 function DashboardSkeleton() {
   return (
     <div className="w-full">

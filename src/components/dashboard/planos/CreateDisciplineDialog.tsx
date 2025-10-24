@@ -4,12 +4,12 @@
 import { useState } from "react";
 import { useAuth } from "@/contexts/auth-context";
 import { db } from "@/lib/firebase/config";
-import { 
-  collection, 
-  addDoc, 
+import {
+  collection,
+  addDoc,
   serverTimestamp,
   doc,
-  runTransaction // Importe o runTransaction
+  runTransaction, // Importe o runTransaction
 } from "firebase/firestore";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -67,19 +67,26 @@ export function CreateDisciplineDialog({ planId }: CreateDisciplineDialogProps) 
 
   async function onSubmit(values: z.infer<typeof disciplineSchema>) {
     if (!currentUser) return;
-    
+
     setLoading(true);
     try {
       // ---- INÍCIO DA TRANSAÇÃO ----
-      // Usamos uma transação para duas coisas:
-      // 1. Criar a nova disciplina.
-      // 2. Atualizar o contador `totalDisciplines` no documento do Plano PAI.
-      
+      // Usamos uma transação para garantir que ambas as operações (criar
+      // disciplina e atualizar o plano) ocorram juntas ou nenhuma ocorra.
       await runTransaction(db, async (transaction) => {
-        // 1. Criar a nova disciplina
-        const disciplinesCollectionRef = collection(db, "users", currentUser.uid, "plans", planId, "disciplines");
-        const newDisciplineRef = doc(disciplinesCollectionRef); // Cria uma referência com ID novo
-        
+        // 1. **LEITURA PRIMEIRO**: Pegue o documento do plano para obter o contador atual.
+        const planDocRef = doc(db, "users", currentUser.uid, "plans", planId);
+        const planDoc = await transaction.get(planDocRef);
+
+        if (!planDoc.exists()) {
+          throw "Plano não encontrado!";
+        }
+
+        // 2. **ESCRITA DEPOIS**: Crie a nova disciplina.
+        const newDisciplineRef = doc(
+          collection(db, "users", currentUser.uid, "plans", planId, "disciplines")
+        );
+
         transaction.set(newDisciplineRef, {
           name: values.name,
           importanceWeight: parseInt(values.importanceWeight, 10),
@@ -92,19 +99,10 @@ export function CreateDisciplineDialog({ planId }: CreateDisciplineDialogProps) 
           },
         });
 
-        // 2. Atualizar o contador no Plano PAI
-        const planDocRef = doc(db, "users", currentUser.uid, "plans", planId);
-        
-        // No Firestore, para incrementar um valor, usamos `increment(valor)`
-        // Mas como estamos no cliente, lemos e somamos 1
-        const planDoc = await transaction.get(planDocRef);
-        if (!planDoc.exists()) {
-          throw "Plano não encontrado!";
-        }
-        
+        // 3. **ESCRITA DEPOIS**: Calcule o novo total e atualize o plano.
         const currentStats = planDoc.data().summary_stats;
         const newTotalDisciplines = (currentStats.totalDisciplines || 0) + 1;
-        
+
         transaction.update(planDocRef, {
           "summary_stats.totalDisciplines": newTotalDisciplines,
         });
@@ -115,13 +113,17 @@ export function CreateDisciplineDialog({ planId }: CreateDisciplineDialogProps) 
         title: "Sucesso!",
         description: `Disciplina "${values.name}" adicionada.`,
       });
-      
+
       form.reset();
       setOpen(false); // Fecha o modal
-      
-    } catch (error)_ {
+
+    } catch (error) {
       console.error("Erro na transação: ", error);
-      toast({ title: "Erro ao adicionar disciplina", description: "Tente novamente.", variant: "destructive" });
+      toast({
+        title: "Erro ao adicionar disciplina",
+        description: "Tente novamente.",
+        variant: "destructive",
+      });
     } finally {
       setLoading(false);
     }
@@ -136,7 +138,7 @@ export function CreateDisciplineDialog({ planId }: CreateDisciplineDialogProps) 
           Nova Disciplina
         </Button>
       </DialogTrigger>
-      
+
       {/* Conteúdo do Modal */}
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
@@ -150,7 +152,7 @@ export function CreateDisciplineDialog({ planId }: CreateDisciplineDialogProps) 
             <FormField
               control={form.control}
               name="name"
-              render={({ field })_ => (
+              render={({ field }) => (
                 <FormItem>
                   <FormLabel>Nome da Disciplina</FormLabel>
                   <FormControl>
@@ -160,14 +162,17 @@ export function CreateDisciplineDialog({ planId }: CreateDisciplineDialogProps) 
                 </FormItem>
               )}
             />
-            
+
             <FormField
               control={form.control}
               name="importanceWeight"
-              render={({ field })_ => (
+              render={({ field }) => (
                 <FormItem>
                   <FormLabel>Peso (Importância)</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
+                  <Select
+                    onValueChange={field.onChange}
+                    defaultValue={field.value}
+                  >
                     <FormControl>
                       <SelectTrigger>
                         <SelectValue placeholder="Selecione o peso (1-5)" />
@@ -185,9 +190,15 @@ export function CreateDisciplineDialog({ planId }: CreateDisciplineDialogProps) 
                 </FormItem>
               )}
             />
-            
+
             <DialogFooter>
-              <Button type="button" variant="ghost" onClick={()_ => setOpen(false)}>Cancelar</Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setOpen(false)}
+              >
+                Cancelar
+              </Button>
               <Button type="submit" disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Salvar Disciplina

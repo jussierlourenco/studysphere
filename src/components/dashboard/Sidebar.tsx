@@ -25,14 +25,14 @@ import {
 // 1. Definir nossa estrutura de links de navegação
 const navLinks = [
   { name: "Home", href: "/dashboard", icon: Home },
-  { name: "Planos", href: "/planos", icon: LayoutGrid },
-  { name: "Disciplinas", href: "/disciplinas", icon: BookMarked },
-  { name: "Edital", href: "/edital", icon: FileText },
-  { name: "Planejamento", href: "/planejamento", icon: CalendarDays },
-  { name: "Revisões", href: "/revisoes", icon: Repeat },
-  { name: "Histórico", href: "/historico", icon: History },
-  { name: "Estatísticas", href: "/estatisticas", icon: BarChart },
-  { name: "Simulados", href: "/simulados", icon: ClipboardCheck },
+  { name: "Planos", href: "/dashboard/planos", icon: LayoutGrid },
+  { name: "Disciplinas", href: "/dashboard/disciplinas", icon: BookMarked },
+  { name: "Edital", href: "/dashboard/edital", icon: FileText },
+  { name: "Planejamento", href: "/dashboard/planejamento", icon: CalendarDays },
+  { name: "Revisões", href: "/dashboard/revisoes", icon: Repeat },
+  { name: "Histórico", href: "/dashboard/historico", icon: History },
+  { name: "Estatísticas", href: "/dashboard/estatisticas", icon: BarChart },
+  { name: "Simulados", href: "/dashboard/simulados", icon: ClipboardCheck },
 ];
 
 export function Sidebar() {

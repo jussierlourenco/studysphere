@@ -21,3 +21,35 @@ export type StudyPlan = {
     completedTopics: number;
   };
 };
+// src/types/types.ts
+
+import { Timestamp } from "firebase/firestore";
+
+// ... (seus tipos StudyPlan e AuthFormData ficam aqui) ...
+
+// Define o que é uma Disciplina (dentro de um Plano)
+export type PlanDiscipline = {
+  id: string; // O ID do documento do Firestore
+  name: string;
+  planId: string; // ID do plano pai
+  userId: string; // ID do usuário dono
+  createdAt: Timestamp;
+  importanceWeight: number; // O "Peso de Pareto" (ex: 1 a 5)
+  
+  // Estatísticas denormalizadas para o card
+  summary_stats: {
+    totalTopics: number;
+    completedTopics: number;
+  };
+};
+
+// (Opcional, mas bom já ter) Define o que é um Tópico
+export type PlanTopic = {
+  id: string; // O ID do documento
+  name: string;
+  isCompleted: boolean;
+  order: number; // Para ordenar os tópicos
+  disciplineId: string;
+  planId: string;
+  userId: string;
+};

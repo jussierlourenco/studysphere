@@ -27,7 +27,6 @@ const navLinks = [
   // CORREÇÃO 1: Links apontam para a raiz (ex: /planos), não /dashboard/planos
   { name: "Home", href: "/dashboard", icon: Home }, // /dashboard é a exceção (nossa página principal)
   { name: "Planos", href: "/planos", icon: LayoutGrid },
-  { name: "Edital", href: "/edital", icon: FileText },
   { name: "Planejamento", href: "/planejamento", icon: CalendarDays },
   { name: "Revisões", href: "/revisoes", icon: Repeat },
   { name: "Histórico", href: "/historico", icon: History },

@@ -1,6 +1,8 @@
+
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getAuth, connectAuthEmulator } from "firebase/auth";
 import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
+import { getFunctions, connectFunctionsEmulator } from "firebase/functions";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -14,15 +16,17 @@ const firebaseConfig = {
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 const auth = getAuth(app);
 const db = getFirestore(app);
+const functions = getFunctions(app);
 
 if (process.env.NODE_ENV === "development" && typeof window !== 'undefined' && window.location.hostname === "localhost") {
   try {
     connectAuthEmulator(auth, "http://localhost:9099");
     connectFirestoreEmulator(db, "localhost", 8080);
+    connectFunctionsEmulator(functions, "localhost", 5001);
     console.log("Connecting to Firebase emulators");
   } catch (e) {
     console.error("Error connecting to Firebase emulators. This is normal if you are not running them.", e);
   }
 }
 
-export { app, auth, db };
+export { app, auth, db, functions };

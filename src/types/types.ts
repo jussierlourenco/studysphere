@@ -53,3 +53,19 @@ export type PlanTopic = {
   planId: string;
   userId: string;
 };
+// src/types/types.ts
+import { Timestamp } from "firebase/firestore";
+
+// ... (seus tipos StudyPlan, AuthFormData, Discipline, e Topic) ...
+
+// Adicione este novo tipo
+export type ScheduledBlock = {
+  id: string;
+  userId: string;
+  planId: string;
+  disciplineId: string;
+  disciplineName: string; // Denormalizado para leitura rápida
+  date: Timestamp; // O dia em que deve ser feito
+  durationMinutes: number; // Ex: 80 (para 1h20min)
+  studyType: 'theory' | 'revision' | 'questions'; // O ícone (livro, repeat, gráfico)
+};

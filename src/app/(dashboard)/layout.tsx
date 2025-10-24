@@ -4,10 +4,11 @@
 import { useAuth } from "@/contexts/auth-context";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { Loader2 } from "lucide-react"; // Ótimo para loading
+import { Loader2 } from "lucide-react";
 
-// Vamos criar este componente em breve
-// import { Sidebar } from "@/components/dashboard/sidebar"; 
+// 1. Importe o novo componente Sidebar
+// (Assumindo que você o criou em /src/components/dashboard/Sidebar.tsx)
+import { Sidebar } from "@/components/dashboard/Sidebar"; 
 
 export default function DashboardLayout({
   children,
@@ -18,19 +19,16 @@ export default function DashboardLayout({
   const router = useRouter();
 
   useEffect(() => {
-    // Se o auth-context terminou de carregar (loading=false)
-    // E não há usuário (currentUser=null)
-    // Então, redireciona para a página de login
     if (!loading && !currentUser) {
-      router.push("/"); // Sua página com AuthForms
+      router.push("/"); 
     }
-  }, [currentUser, loading, router]); // Dependências do efeito
+  }, [currentUser, loading, router]); 
 
   // 1. Se estiver carregando, mostre um spinner em tela cheia.
   if (loading) {
     return (
-      <div className="flex h-screen w-full items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin" />
+      <div className="flex h-screen w-full items-center justify-center bg-background">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     );
   }
@@ -38,21 +36,11 @@ export default function DashboardLayout({
   // 2. Se houver usuário, mostre o layout do dashboard.
   if (currentUser) {
     return (
-      <div className="flex h-screen bg-gray-100 dark:bg-gray-900">
+      // 2. Mude o layout para usar flex
+      <div className="flex h-screen bg-muted/40">
         
-        {/* <Sidebar />  -- Vamos adicionar o componente real aqui no próximo passo */}
-        <aside className="w-64 flex-shrink-0 bg-white dark:bg-gray-800 shadow-md">
-           <div className="h-full p-4">
-              <h2 className="text-2xl font-bold font-headline text-center">
-                StudySphere
-              </h2>
-              <nav className="mt-8">
-                {/* Links provisórios */}
-                <a href="/dashboard" className="block py-2 px-4 rounded hover:bg-gray-200 dark:hover:bg-gray-700">Home</a>
-                <a href="/planos" className="block py-2 px-4 rounded hover:bg-gray-200 dark:hover:bg-gray-700">Planos</a>
-              </nav>
-           </div>
-        </aside>
+        {/* 3. Substitua o <aside> antigo pelo seu componente <Sidebar /> */}
+        <Sidebar />
         
         {/* Conteúdo da Página */}
         <main className="flex-1 p-6 md:p-8 overflow-y-auto">

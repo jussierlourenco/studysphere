@@ -43,8 +43,8 @@ const planSchema = z.object({
 });
 
 export function CreatePlanDialog() {
-  const { currentUser }_ = useAuth();
-  const { toast }_ = useToast();
+  const { currentUser } = useAuth();
+  const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 

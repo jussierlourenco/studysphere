@@ -75,7 +75,7 @@ export function AuthForms() {
     } catch (error: any) {
       toast({
         title: "Erro no login",
-        description: "Email ou senha incorretos. Por favor, tente novamente.",
+        description: error.message || "Email ou senha incorretos. Por favor, tente novamente.",
         variant: "destructive",
       });
     } finally {

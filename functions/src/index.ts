@@ -28,7 +28,7 @@ type Availability = {
 export const regenerateWeek = functions
   // Defina a região para ser a mesma do seu Firestore (ex: southamerica-east1)
   // Se seu projeto está em "us-central1", mude aqui.
-  .region("southamerica-east1")
+  .region("us-central1")
   .https.onCall(async (data, context) => {
     // 1. Validar Autenticação
     if (!context.auth) {

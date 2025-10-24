@@ -1,6 +1,7 @@
 // functions/src/index.ts
 import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
+import { endOfWeek } from "date-fns";
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -55,8 +56,7 @@ export const regenerateWeek = functions
 
     // Define o início (Domingo) e fim (Sábado) da semana
     const weekStart = new Date(weekStartDateString);
-    const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekEnd.getDate() + 6); 
+    const weekEnd = endOfWeek(weekStart);
 
     try {
       // --- 3. Lógica do Pareto (O Cérebro) ---

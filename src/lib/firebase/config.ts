@@ -1,4 +1,3 @@
-
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getAuth, connectAuthEmulator } from "firebase/auth";
 import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
@@ -16,7 +15,8 @@ const firebaseConfig = {
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 const auth = getAuth(app);
 const db = getFirestore(app);
-const functions = getFunctions(app);
+// --- CORRECTION: Specify the region ---
+const functions = getFunctions(app, "southamerica-east1"); // Match region in functions/src/index.ts
 
 if (process.env.NODE_ENV === "development" && typeof window !== 'undefined' && window.location.hostname === "localhost") {
   try {

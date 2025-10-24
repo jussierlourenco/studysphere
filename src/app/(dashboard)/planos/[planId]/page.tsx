@@ -1,4 +1,4 @@
-// src/app/(dashboard)/planos/[id]/page.tsx
+// src/app/(dashboard)/planos/[planId]/page.tsx
 "use client";
 
 import { useEffect, useState } from "react";
@@ -33,7 +33,7 @@ export default function PlanoDetalhePage() {
   const [disciplines, setDisciplines] = useState<Discipline[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const { id: planId } = params;
+  const { planId } = params;
 
   useEffect(() => {
     if (!currentUser || !planId) return;

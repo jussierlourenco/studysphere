@@ -12,7 +12,6 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: [
     // 1. Permite o acesso local do Next.js.
     "http://localhost:6000",
-    "http://localhost:9000",
 
     // 2. Permite todos os subdomínios do ambiente de desenvolvimento (o Workstation).
     "https://*.cloudworkstations.dev",

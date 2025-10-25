@@ -7,19 +7,26 @@ const nextConfig: NextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
-  experimental: {
-    allowedDevOrigins: [
-        "http://localhost:6000",
-        "https://*.cloudworkstations.dev",
-        "http://*.cloudworkstations.dev",
-    ],
-  },
+  
+  // 💡 Ação: Configuração Definitiva para o Ambiente Cloud Workstations
+  allowedDevOrigins: [
+    // 1. Permite o acesso local do Next.js.
+    "http://localhost:6000",
+    "http://localhost:9000",
+
+    // 2. Permite todos os subdomínios do ambiente de desenvolvimento (o Workstation).
+    "https://*.cloudworkstations.dev",
+    "http://*.cloudworkstations.dev",
+  ],
+
+  // Mantemos o redirects para o 404 de tema, se ainda necessário,
+  // mas garantimos a sintaxe correta e 'permanent: false'.
   async redirects() {
     return [
       {
         source: '/www/vscode-theme.css',
-        destination: '/_next/static/empty.css', // Redirect to a non-existent but valid-looking path
-        permanent: true,
+        destination: '/404', 
+        permanent: false, 
       },
     ];
   },

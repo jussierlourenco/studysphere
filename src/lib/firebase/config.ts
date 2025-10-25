@@ -20,15 +20,22 @@ const db = getFirestore(app);
 const functions = getFunctions(app, "southamerica-east1");
 
 // --- CORREÇÃO APLICADA AQUI ---
-// Removemos a verificação '&& window.location.hostname === "localhost"'
-if (process.env.NODE_ENV === "development" && typeof window !== 'undefined') {
+// Removemos a verificação '&& typeof window !== 'undefined'' para permitir a conexão no SSR
+if (process.env.NODE_ENV === "development") {
   console.log("DEV Mode Detected - Attempting Emulator Connection..."); // Log para confirmar
   try {
-    connectAuthEmulator(auth, "http://localhost:9099");
-    connectFirestoreEmulator(db, "localhost", 8080);
-    console.log("Attempting to connect to Functions emulator on localhost:5001"); // Log para confirmar
-    connectFunctionsEmulator(functions, "localhost", 5001);
-    console.log("Successfully connected to Firebase emulators"); // Log para confirmar
+    // Verificações para evitar reconexão no HMR (Hot Module Replacement)
+    if (!auth.emulatorConfig) {
+      connectAuthEmulator(auth, "http://localhost:9099");
+    }
+    if (!db.emulator) {
+      connectFirestoreEmulator(db, "localhost", 8080);
+    }
+    // @ts-ignore - _emulator is a private property
+    if (!functions._emulator) {
+      connectFunctionsEmulator(functions, "localhost", 5001);
+    }
+    console.log("Successfully configured Firebase emulators"); // Log para confirmar
   } catch (e) {
     console.error("Error connecting to Firebase emulators. Ensure they are running.", e);
   }

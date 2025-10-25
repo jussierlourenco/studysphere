@@ -14,6 +14,15 @@ const nextConfig: NextConfig = {
         "http://*.cloudworkstations.dev",
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: '/www/vscode-theme.css',
+        destination: '/_next/static/css/null.css', // Redirect to a non-existent but valid-looking path
+        permanent: true,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

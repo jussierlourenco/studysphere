@@ -27,11 +27,8 @@ type Availability = {
 // ---- A FUNÇÃO CHAMÁVEL "REPLANEJAR" ----
 
 export const regenerateWeek = functions
-  // Defina a região para ser a mesma do seu Firestore (ex: southamerica-east1)
-  // Se seu projeto está em "us-central1", mude aqui.
   .region("us-central1")
   .https.onCall(async (data, context) => {
-    // 1. onCall já valida autenticação.
     if (!context.auth) {
       throw new functions.https.HttpsError(
         "unauthenticated",
@@ -40,7 +37,6 @@ export const regenerateWeek = functions
     }
     const userId = context.auth.uid;
 
-    // 2. Validar Dados de Entrada
     const { planId, weekStartDateString, availability } = data as {
       planId: string;
       weekStartDateString: string;
@@ -54,16 +50,13 @@ export const regenerateWeek = functions
       );
     }
 
-    // Define o início (Domingo) e fim (Sábado) da semana
     const weekStart = new Date(weekStartDateString);
     const weekEnd = endOfWeek(weekStart);
 
     let finalBlocks: any[] = [];
     try {
-      finalBlocks = []; // Garante que o array está limpo
-      // --- 3. Lógica do Pareto (O Cérebro) ---
+      finalBlocks = [];
 
-      // a. Buscar todas as disciplinas do plano
       const disciplinesSnap = await db
         .collection("users")
         .doc(userId)
@@ -81,7 +74,6 @@ export const regenerateWeek = functions
         disciplines.push({ id: doc.id, ...doc.data() } as Discipline);
       });
 
-      // b. Calcular o tempo total disponível e o peso total
       let totalAvailableMinutes = 0;
       let totalWeightPoints = 0;
       
@@ -96,14 +88,11 @@ export const regenerateWeek = functions
         throw new functions.https.HttpsError("failed-precondition", "Tempo disponível ou disciplinas (com peso) insuficientes.");
       }
 
-      // c. Calcular o "valor" de cada ponto de peso
       const minutesPerWeightPoint = totalAvailableMinutes / totalWeightPoints;
 
-      // d. Alocar o tempo para cada disciplina e criar "blocos"
       const newBlocksPool: any[] = [];
       disciplines.forEach(disc => {
         const timeForThisDisc = disc.importanceWeight * minutesPerWeightPoint;
-        // Arredonda para o número de blocos mais próximo
         const numBlocks = Math.round(timeForThisDisc / BLOCK_DURATION_MINUTES);
 
         for (let i = 0; i < numBlocks; i++) {
@@ -111,29 +100,23 @@ export const regenerateWeek = functions
             userId: userId,
             planId: planId,
             disciplineId: disc.id,
-            disciplineName: disc.name, // Denormalizado
+            disciplineName: disc.name,
             durationMinutes: BLOCK_DURATION_MINUTES,
-            studyType: "theory", // V1: Todos são "teoria" (podemos melhorar depois)
+            studyType: "theory",
           });
         }
       });
       
-      // --- 4. Distribuir os blocos na semana (Round-Robin) ---
-      
       let dayIndex = 0;
       newBlocksPool.forEach(block => {
-        // Pula dias sem horas disponíveis
         while(availability[dayIndex % 7]?.hours === 0) {
           dayIndex++;
         }
         
         const dayOffset = availability[dayIndex % 7]?.day;
-        // Check for undefined dayOffset before proceeding
         if (dayOffset === undefined) {
-          // This can happen if the availability array is smaller than expected
-          // or dayIndex goes out of bounds. We can skip this block.
            console.warn(`Skipping block distribution for pool index ${dayIndex} due to missing availability.`);
-           return; // Skip this iteration
+           return;
         }
         
         const blockDate = new Date(weekStart);
@@ -147,24 +130,22 @@ export const regenerateWeek = functions
         dayIndex++;
       });
 
-      // --- 5. Salvar no Firestore (Deletar antigos, Adicionar novos) ---
       const batch = db.batch();
       const blocksRef = db.collection("users").doc(userId).collection("scheduled_blocks");
 
-      // a. Deletar blocos antigos da semana
       const oldBlocksQuery = blocksRef
         .where("planId", "==", planId)
-        .where("date", ">=", weekStart)
-        .where("date", "<=", weekEnd);
+        .where("date", ">=", admin.firestore.Timestamp.fromDate(weekStart))
+        .where("date", "<=", admin.firestore.Timestamp.fromDate(weekEnd));
+        
       const oldBlocksSnap = await oldBlocksQuery.get();
       
       oldBlocksSnap.forEach(doc => {
         batch.delete(doc.ref);
       });
 
-      // b. Adicionar os novos blocos
       finalBlocks.forEach(block => {
-        const newBlockRef = blocksRef.doc(); // Cria ID automático
+        const newBlockRef = blocksRef.doc();
         batch.set(newBlockRef, block);
       });
 
@@ -174,7 +155,6 @@ export const regenerateWeek = functions
       
     } catch (error) {
       console.error("Erro ao replanejar semana: ", error);
-      // Assegura que o erro original seja propagado se for um HttpsError
       if (error instanceof functions.https.HttpsError) {
         throw error;
       }

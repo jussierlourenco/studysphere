@@ -3,8 +3,6 @@
 
 import { useAuth } from "@/contexts/auth-context";
 import { AuthForms } from "@/components/auth/auth-forms";
-// Não precisamos mais da WelcomePage, pois agora temos /dashboard
-// import { WelcomePage } from "@/components/dashboard/welcome-page";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // 1. Importe o useRouter para o redirecionamento
@@ -20,7 +18,7 @@ export default function Home() {
     if (!loading && currentUser) {
       // Se não estiver carregando e o usuário EXISTIR,
       // redirecione para o dashboard
-      router.push("/");
+      router.push("/dashboard");
     }
   }, [currentUser, loading, router]);
 

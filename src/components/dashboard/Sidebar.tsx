@@ -24,7 +24,7 @@ import {
 // 1. Definir nossa estrutura de links de navegação
 const navLinks = [
   // CORREÇÃO CRÍTICA: O link 'Home' deve ser a raiz '/' para a nova página do painel.
-  { name: "Home", href: "/", icon: Home }, // <-- CORRIGIDO para a raiz do domínio
+  { name: "Home", href: "/dashboard", icon: Home }, // <-- CORRIGIDO para a raiz do domínio
   { name: "Planos", href: "/planos", icon: LayoutGrid },
   { name: "Planejamento", href: "/planejamento", icon: CalendarDays },
   { name: "Revisões", href: "/revisoes", icon: Repeat },
@@ -43,7 +43,7 @@ export function Sidebar() {
       {/* 1. Seção do Logo (Topo) */}
       <div className="p-4 border-b h-16 flex items-center">
         {/* Link do logo também deve apontar para a raiz */}
-        <Link href="/" className="flex items-center gap-2">
+        <Link href="/dashboard" className="flex items-center gap-2">
           <Logo />
           <span className="text-xl font-headline font-bold text-primary">
             StudySphere
@@ -57,8 +57,8 @@ export function Sidebar() {
           // Verifica se o link está ativo
           // Para a Home ("/"), só ative se o pathname for exatamente "/" ou "/dashboard"
           const isActive =
-            link.href === "/"
-              ? pathname === "/" || pathname === "/dashboard" 
+            link.href === "/dashboard"
+              ? pathname === "/dashboard" 
               : pathname.startsWith(link.href);
 
           return (

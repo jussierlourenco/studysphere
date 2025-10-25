@@ -1,16 +1,21 @@
+/* src/app/globals.css */
+
+/* 1. Diretivas Essenciais do Tailwind CSS */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* 2. Variáveis de Tema (Light e Dark Mode) */
 @layer base {
   :root {
+    /* LIGHT MODE */
     --background: 240 100% 98.6%;
     --foreground: 240 10% 20%;
     --card: 240 67% 97.3%;
     --card-foreground: 240 10% 20%;
     --popover: 240 67% 97.3%;
     --popover-foreground: 240 10% 20%;
-    --primary: 255 80% 65%; /* Adjusted for better vibrancy */
+    --primary: 255 80% 65%; /* Cor Principal */
     --primary-foreground: 240 100% 99%;
     --secondary: 240 30% 90%;
     --secondary-foreground: 240 10% 20%;
@@ -39,13 +44,14 @@
     --sidebar-ring: 217.2 91.2% 59.8%;
   }
   .dark {
+    /* DARK MODE */
     --background: 240 10% 10%;
     --foreground: 240 10% 95%;
     --card: 240 10% 15%;
     --card-foreground: 240 10% 95%;
     --popover: 240 10% 15%;
     --popover-foreground: 240 10% 95%;
-    --primary: 255 80% 65%; /* Adjusted for better vibrancy */
+    --primary: 255 80% 65%;
     --primary-foreground: 240 10% 10%;
     --secondary: 240 10% 25%;
     --secondary-foreground: 240 10% 95%;
@@ -74,15 +80,16 @@
   }
 }
 
+/* 3. Estilos globais (Remoção da Fonte) */
 @layer base {
   * {
     @apply border-border;
   }
   body {
     @apply bg-background text-foreground;
-    font-family: 'PT Sans', sans-serif;
+    /* REMOVIDO: font-family: 'PT Sans', sans-serif; */
   }
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Poppins', sans-serif;
+    /* REMOVIDO: font-family: 'Poppins', sans-serif; */
   }
 }

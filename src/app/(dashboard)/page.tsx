@@ -4,14 +4,12 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/auth-context";
 import { db, functions } from "@/lib/firebase/config"; 
-import { httpsCallableFromURL } from "firebase/functions";
+import { httpsCallable } from "firebase/functions";
 import { collection, query, limit, getDocs } from "firebase/firestore";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Loader2, Clock, CheckCircle, ListTodo, BookOpenCheck } from "lucide-react";
+import { Clock, CheckCircle, ListTodo, BookOpenCheck } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-
-// --- TIPAGEM DE DADOS (Movida para o topo para evitar erros de compilação) ---
 
 type StatsData = {
     totalTimeHours: number;
@@ -35,12 +33,7 @@ type HomeData = {
     nextRevisions: ScheduleItem[];
     progressPercent: number;
 };
-// --- FIM DA TIPAGEM ---
 
-
-// --- CONSTANTES ---
-// A URL que o seu deploy de sucesso agora usa (southamerica-east1)
-const STATS_FUNCTION_URL = "https://southamerica-east1-estudo-app-99ffc.cloudfunctions.net/getDashboardStats";
 const FIXED_PLAN_ID = "vK3bHnBn0Ua0edMtJ10R"; 
 
 
@@ -61,7 +54,7 @@ export default function HomePage() {
             setLoading(true);
             try {
                 // 1. CHAMA CLOUD FUNCTION (ESTATÍSTICAS)
-                const getStats = httpsCallableFromURL(functions, STATS_FUNCTION_URL);
+                const getStats = httpsCallable(functions, "getDashboardStats");
                 const statsResult = await getStats({ planId: FIXED_PLAN_ID }); 
                 const statsData = statsResult.data as StatsData;
 
@@ -101,8 +94,8 @@ export default function HomePage() {
             } catch (error: any) {
                 console.error("Erro CRÍTICO ao carregar dashboard:", error);
                 toast({
-                    title: "Erro de Servidor (Falha ao Renderizar)",
-                    description: "Houve um erro de compilação ou conexão no servidor. Verifique o terminal Next.js.",
+                    title: "Erro de Servidor",
+                    description: "Houve um erro ao buscar os dados do dashboard. Verifique a conexão e os logs.",
                     variant: "destructive",
                 });
             } finally {
@@ -111,12 +104,8 @@ export default function HomePage() {
         };
 
         fetchData();
-    }, [currentUser]);
-
-    // --- RENDERIZAÇÃO ---
+    }, [currentUser, toast]);
     
-    // Componente de carregamento para os cards
-    // CORREÇÃO: Usando 'any' para o Icone para resolver o erro 500 no SSR do Next.js
     const renderStatCard = (title: string, value: string | JSX.Element, Icon: any) => (
         <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">

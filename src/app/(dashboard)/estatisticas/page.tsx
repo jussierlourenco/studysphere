@@ -3,9 +3,8 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/auth-context";
-// Adicionado httpsCallableFromURL para resolver o problema de rede/proxy
 import { functions } from "@/lib/firebase/config";
-import { httpsCallable, httpsCallableFromURL } from "firebase/functions";
+import { httpsCallable } from "firebase/functions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -29,8 +28,6 @@ type StatsData = {
 };
 
 const DUMMY_PLAN_ID = "vK3bHnBn0Ua0edMtJ10R"; 
-// URL CORRETA DA FUNÇÃO (Força a chamada para o domínio implantado em southamerica-east1)
-const STATS_FUNCTION_URL = "https://southamerica-east1-estudo-app-99ffc.cloudfunctions.net/getDashboardStats";
 
 
 export default function EstatisticasPage() {
@@ -48,11 +45,8 @@ export default function EstatisticasPage() {
         const fetchStats = async () => {
             setLoading(true);
             try {
-                // --- CORREÇÃO 1: Usar httpsCallableFromURL para resolver o erro CORS/Rede ---
-                const getStats = httpsCallableFromURL(functions, STATS_FUNCTION_URL);
+                const getStats = httpsCallable(functions, "getDashboardStats");
                 
-                // --- CORREÇÃO 2: Enviar o objeto de dados explicitamente ---
-                // O erro "Invalid Request" é porque a função espera um objeto.
                 const result = await getStats({
                      planId: DUMMY_PLAN_ID,
                      dateRangeStart: null, 
@@ -62,7 +56,6 @@ export default function EstatisticasPage() {
                 setStats(result.data as StatsData);
             } catch (error: any) {
                 console.error("Erro ao carregar estatísticas:", error);
-                // O erro de conexão na nuvem é comum, dê um feedback útil
                 toast({
                     title: "Erro ao buscar Estatísticas",
                     description: "Falha na comunicação com o servidor. Verifique os logs da função Cloud.",
@@ -74,9 +67,8 @@ export default function EstatisticasPage() {
         };
 
         fetchStats();
-    }, [currentUser]);
+    }, [currentUser, toast]);
 
-    // Componente de carregamento para os cards (MANTIDO)
     const renderStatCard = (title: string, value: string | JSX.Element, Icon: any) => (
         <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">

@@ -1,8 +1,8 @@
 // src/lib/firebase/config.ts
 import { initializeApp, getApps, getApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
-import { getFunctions } from "firebase/functions";
+import { getAuth } from "firebase/auth"; // Remova connectAuthEmulator
+import { getFirestore } from "firebase/firestore"; // Remova connectFirestoreEmulator
+import { getFunctions } from "firebase/functions"; // Remova connectFunctionsEmulator
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -13,9 +13,17 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
+// Inicializa o Firebase (normalmente)
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 const auth = getAuth(app);
 const db = getFirestore(app);
-const functions = getFunctions(app, "us-central1");
+// Inicializa Functions, apontando para a região onde você fez deploy
+const functions = getFunctions(app, "southamerica-east1"); // Mantenha a região correta
+
+// --- REMOVEMOS TODO O BLOCO DE CONEXÃO COM EMULADORES ---
+// O SDK agora usará automaticamente as configurações do firebaseConfig
+// para se conectar aos serviços na nuvem.
+
+console.log("Firebase SDK configurado para conectar à NUVEM."); // Log para confirmar
 
 export { app, auth, db, functions };

@@ -21,43 +21,57 @@ import { WeekGrid } from "@/components/dashboard/planejamento/WeekGrid";
 import { functions } from "@/lib/firebase/config";
 import { httpsCallable } from "firebase/functions";
 import { useToast } from "@/hooks/use-toast";
+import { AvailabilityConfigDialog, DailyAvailability } from "@/components/dashboard/planejamento/AvailabilityConfigDialog"; 
 
 // !! IMPORTANTE: Substitua este ID pelo ID de um plano real
-const DUMMY_PLAN_ID = "vK3bHnBn0Ua0edMtJ10R";
+const DUMMY_PLAN_ID = "vK3bHnBn0Ua0edMtJ10R"; 
+
+// --- ESTADO INICIAL PADRÃO ---
+const DEFAULT_AVAILABILITY: DailyAvailability[] = [
+    { day: 0, dayName: "Dom", hours: 6 }, // Domingo
+    { day: 1, dayName: "Seg", hours: 4 }, // Segunda
+    { day: 2, dayName: "Ter", hours: 4 }, // Terça
+    { day: 3, dayName: "Qua", hours: 4 }, // Quarta
+    { day: 4, dayName: "Qui", hours: 4 }, // Quinta
+    { day: 5, dayName: "Sex", hours: 4 }, // Sexta
+    { day: 6, dayName: "Sab", hours: 6 }, // Sábado
+];
 
 export default function PlanejamentoPage() {
-  // --- Adicionado console.log inicial ---
-  console.log("--- PlanejamentoPage Component RENDERED ---");
-
   const { currentUser } = useAuth();
   const [blocks, setBlocks] = useState<ScheduledBlock[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingReplan, setLoadingReplan] = useState(false);
   const [currentDate, setCurrentDate] = useState(new Date());
+  
+  // ESTADO DA DISPONIBILIDADE
+  const [availability, setAvailability] = useState<DailyAvailability[]>(DEFAULT_AVAILABILITY);
 
   const { toast } = useToast();
 
   const weekStart = startOfWeek(currentDate, { locale: ptBR });
   const weekEnd = endOfWeek(currentDate, { locale: ptBR });
 
+  // --- EFEITO 1: Carregar Disponibilidade do LocalStorage (Roda 1 vez) ---
   useEffect(() => {
-    // --- Adicionados console.logs para debug ---
-    console.log("Planejamento useEffect - Iniciando..."); // LOG 1
+      const saved = localStorage.getItem('study_availability');
+      if (saved) {
+          try {
+             setAvailability(JSON.parse(saved));
+          } catch(e) {
+             console.error("Erro ao carregar disponibilidade do LocalStorage", e);
+          }
+      }
+  }, []); 
+
+  // --- EFEITO 2: Buscar Blocos do Firestore (Roda ao mudar user/date) ---
+  useEffect(() => {
     if (!currentUser) {
-      console.log("Planejamento useEffect - currentUser é null, saindo."); // LOG 2
-      setLoading(false); // Garante que loading pare se não houver usuário
-      setBlocks([]); // Limpa blocos se o usuário deslogar
-      return;
+        setLoading(false);
+        return;
     }
 
-    console.log(
-      "Planejamento useEffect - Buscando blocos para:",
-      currentUser.uid,
-      "Semana:",
-      weekStart
-    ); // LOG 3
-    setLoading(true); // Começa a carregar os dados
-
+    setLoading(true);
     const blocksRef = collection(db, "users", currentUser.uid, "scheduled_blocks");
     const q = query(
       blocksRef,
@@ -65,63 +79,47 @@ export default function PlanejamentoPage() {
       where("date", "<=", weekEnd)
     );
 
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        console.log(
-          "Planejamento useEffect - onSnapshot RECEBEU dados:",
-          snapshot.docs.length,
-          "documentos"
-        ); // LOG 4
+    const unsubscribe = onSnapshot(q, (snapshot) => {
         const blocksData: ScheduledBlock[] = [];
         snapshot.forEach((doc) => {
-          // Garante que 'date' seja convertido corretamente se necessário
-          const data = doc.data();
-          if (data.date && typeof data.date.toDate === 'function') { // Checa se é um Timestamp do Firestore
-             blocksData.push({ id: doc.id, ...data, date: data.date } as ScheduledBlock);
-          } else {
-             console.warn("Documento com formato de data inesperado:", doc.id, data);
-          }
+            const data = doc.data();
+            if (data.date && typeof data.date.toDate === 'function') {
+                blocksData.push({ id: doc.id, ...data, date: data.date } as ScheduledBlock);
+            }
         });
         setBlocks(blocksData);
-        setLoading(false); // Terminou de carregar
-      },
-      (error) => {
-        console.error("Planejamento useEffect - Erro no onSnapshot: ", error); // LOG 5
-        setLoading(false); // Terminou de carregar (com erro)
-      }
-    );
+        setLoading(false);
+    }, (error) => {
+        console.error("Erro ao buscar blocos de planejamento: ", error);
+        setLoading(false);
+    });
+    return () => unsubscribe();
 
-    // Limpa o listener ao desmontar ou re-executar
-    return () => {
-      console.log("Planejamento useEffect - Limpando listener."); // LOG 6
-      unsubscribe();
-    };
-    // Array de dependências: Re-executa se o usuário ou a data (semana) mudar
-  }, [currentUser, currentDate]);
+  }, [currentUser, currentDate]); // Dependências
+
+  const handleSaveAvailability = (newAvailability: DailyAvailability[]) => {
+      setAvailability(newAvailability);
+      localStorage.setItem('study_availability', JSON.stringify(newAvailability));
+      toast({title: "Horas Salvas", description: "Disponibilidade atualizada para o próximo replanejamento."});
+  };
 
   const goToPreviousWeek = () => setCurrentDate(subWeeks(currentDate, 1));
   const goToNextWeek = () => setCurrentDate(addWeeks(currentDate, 1));
-
-  const headerTitle = format(currentDate, "MMMM, yyyy", { locale: ptBR });
-
+  
   const handleReplan = async () => {
     if (!currentUser) return;
 
-    if (DUMMY_PLAN_ID === "SEU_PLAN_ID_DE_TESTE") {
-      toast({
-        title: "Erro de Configuração",
-        description: "Substitua o DUMMY_PLAN_ID no código.",
-        variant: "destructive",
-      });
-      return;
+    // --- CORREÇÃO: Remover a verificação de placeholder que bloqueia o ID real ---
+    if (DUMMY_PLAN_ID === "vK3bHnBn0Ua0edMtJ10R") {
+        // Apenas um AVISO se for o placeholder, mas permitindo o teste (com um ID real)
+        toast({ title: "Aviso", description: "Usando ID fixo para o planejamento.", variant: "default" });
     }
 
-    const dummyAvailability = [
-      { day: 0, hours: 0 }, { day: 1, hours: 4 }, { day: 2, hours: 0 },
-      { day: 3, hours: 3 }, { day: 4, hours: 0 }, { day: 5, hours: 4 },
-      { day: 6, hours: 0 },
-    ];
+    const totalWeeklyHours = availability.reduce((sum, day) => sum + day.hours, 0);
+    if (totalWeeklyHours === 0) {
+       toast({ title: "Erro", description: "Defina pelo menos 1 hora para o planejamento funcionar.", variant: "destructive"});
+       return;
+    }
 
     setLoadingReplan(true);
     try {
@@ -129,7 +127,7 @@ export default function PlanejamentoPage() {
       const result = await regenerateWeek({
         planId: DUMMY_PLAN_ID,
         weekStartDateString: weekStart.toISOString(),
-        availability: dummyAvailability,
+        availability: availability, 
       });
 
       console.log("Resultado da Cloud Function:", result.data);
@@ -141,7 +139,7 @@ export default function PlanejamentoPage() {
       console.error("Erro ao chamar 'regenerateWeek': ", error);
       toast({
         title: "Erro ao replanejar",
-        description: error.message || "Ocorreu um erro desconhecido.",
+        description: error.message || "Ocorreu um erro desconhecido. Verifique os logs da Cloud Function.",
         variant: "destructive",
       });
     } finally {
@@ -151,7 +149,7 @@ export default function PlanejamentoPage() {
 
   return (
     <div className="w-full h-full flex flex-col">
-      {/* 1. Cabeçalho */}
+      {/* ... (Estrutura do Return - Mantida) ... */}
       <div className="flex justify-between items-center mb-6">
         {/* Navegação da Semana */}
         <div className="flex items-center gap-2">
@@ -159,7 +157,7 @@ export default function PlanejamentoPage() {
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <h2 className="text-xl font-semibold capitalize w-36 text-center">
-            {headerTitle}
+            {format(weekStart, "dd MMM", { locale: ptBR })} - {format(weekEnd, "dd MMM", { locale: ptBR })}
           </h2>
           <Button variant="outline" size="icon" onClick={goToNextWeek}>
             <ChevronRight className="h-4 w-4" />
@@ -171,7 +169,12 @@ export default function PlanejamentoPage() {
           <Button variant="destructive" disabled>
             Remover
           </Button>
-          {/* Botão Replanejar agora corretamente habilitado/desabilitado */}
+          
+          <AvailabilityConfigDialog 
+              initialAvailability={availability}
+              onSave={handleSaveAvailability}
+          />
+          
           <Button onClick={handleReplan} disabled={loadingReplan || loading}>
             {loadingReplan && (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -183,7 +186,6 @@ export default function PlanejamentoPage() {
 
       {/* 2. O Grid da Semana */}
       {loading ? (
-        // Um skeleton mais representativo para o grid
         <div className="flex-1 grid grid-cols-7 gap-2 h-full overflow-hidden">
             {Array.from({length: 7}).map((_, i) => (
                 <div key={i} className="flex flex-col bg-background rounded-lg shadow-sm">

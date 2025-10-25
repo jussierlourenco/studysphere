@@ -19,9 +19,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
-// Vamos criar estes componentes a seguir
-// import { CreateTopicForm } from "@/components/dashboard/edital/CreateTopicForm";
-// import { TopicItem } from "@/components/dashboard/edital/TopicItem";
+// --- IMPORTS FINAIS: Substituindo os comentários ---
+import { CreateTopicDialog } from "@/components/dashboard/edital/CreateTopicDialog"; 
+import { TopicItem } from "@/components/dashboard/edital/TopicItem";
+// ---------------------------------------------------
+
+// Adicionei o estado para o nome do Plano para o Breadcrumb (já que a disciplina não tem essa info)
+type PlanInfo = {
+    name: string;
+    id: string;
+}
 
 export default function EditalVerticalizadoPage() {
   const { currentUser } = useAuth();
@@ -29,16 +36,20 @@ export default function EditalVerticalizadoPage() {
   const [discipline, setDiscipline] = useState<Discipline | null>(null);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [loading, setLoading] = useState(true);
+  const [planInfo, setPlanInfo] = useState<PlanInfo | null>(null); // Estado para o Breadcrumb
 
   // Pegamos os dois IDs da URL
   const { planId, disciplineId } = params;
 
   useEffect(() => {
-    if (!currentUser || !planId || !disciplineId) return;
+    if (!currentUser || !planId || !disciplineId) {
+        setLoading(false);
+        return;
+    }
 
     setLoading(true);
 
-    // Caminho para o documento da disciplina
+    // 1. Caminho para o documento da disciplina
     const disciplineDocRef = doc(
       db,
       "users",
@@ -48,8 +59,22 @@ export default function EditalVerticalizadoPage() {
       "disciplines",
       disciplineId as string
     );
+    
+    // 2. Caminho para o documento do Plano (para o Breadcrumb)
+    const planDocRef = doc(db, "users", currentUser.uid, "plans", planId as string);
 
-    // 1. Busca os dados da disciplina (só uma vez)
+
+    // A) Busca os dados do Plano (para o Breadcrumb)
+    const fetchPlanInfo = async () => {
+        const docSnap = await getDoc(planDocRef);
+        if (docSnap.exists()) {
+             setPlanInfo({ id: docSnap.id, name: docSnap.data().name } as PlanInfo);
+        }
+    };
+    fetchPlanInfo();
+
+
+    // B) Busca os dados da Disciplina
     const fetchDiscipline = async () => {
       const docSnap = await getDoc(disciplineDocRef);
       if (docSnap.exists()) {
@@ -60,9 +85,10 @@ export default function EditalVerticalizadoPage() {
     };
     fetchDiscipline();
 
-    // 2. Busca os TÓPICOS (em tempo real)
+
+    // C) Busca os TÓPICOS (em tempo real)
     const topicsRef = collection(disciplineDocRef, "topics");
-    const q = query(topicsRef, orderBy("createdAt", "asc")); // Ordena por criação
+    const q = query(topicsRef, orderBy("createdAt", "asc"));
 
     const unsubscribe = onSnapshot(
       q,
@@ -91,7 +117,7 @@ export default function EditalVerticalizadoPage() {
     return <div>Disciplina não encontrada.</div>;
   }
 
-  // Calcula o progresso
+  // Calcula o progresso (LÓGICA MANTIDA)
   const progress =
     discipline.summary_stats.totalTopics > 0
       ? (discipline.summary_stats.completedTopics /
@@ -101,7 +127,7 @@ export default function EditalVerticalizadoPage() {
 
   return (
     <div className="w-full">
-      {/* Cabeçalho "Breadcrumb" */}
+      {/* Cabeçalho "Breadcrumb" - CORRIGIDO */}
       <div className="mb-4 text-sm text-muted-foreground">
         <Link href="/planos" className="hover:text-primary">
           Planos
@@ -109,10 +135,12 @@ export default function EditalVerticalizadoPage() {
         {" / "}
         <Link
           href={`/planos/${planId}`}
-          className="hover:text-primary"
+          className="hover:text-primary font-medium"
         >
-          {discipline.planId} {/* (Idealmente, aqui teríamos o nome do plano) */}
+          {planInfo ? planInfo.name : "..."} {/* Nome do Plano */}
         </Link>
+         {" / "}
+         <span className="text-foreground">{discipline.name}</span> {/* Disciplina Atual */}
       </div>
 
       {/* Cabeçalho da Disciplina */}
@@ -123,8 +151,9 @@ export default function EditalVerticalizadoPage() {
             Peso (Importância): {discipline.importanceWeight}
           </p>
         </div>
-        {/* <CreateTopicForm /> -- Vamos adicionar isso depois */}
-        <Button>+ Novo Tópico</Button>
+        
+        {/* --- INTEGRAÇÃO DO MODAL DE CRIAÇÃO --- */}
+        <CreateTopicDialog planId={planId as string} disciplineId={disciplineId as string} />
       </div>
 
       {/* Barra de Progresso Geral da Disciplina */}
@@ -144,25 +173,18 @@ export default function EditalVerticalizadoPage() {
       {/* Lista de Tópicos (O Edital) */}
       <div className="bg-background rounded-lg shadow">
         <div className="p-4 border-b">
-          <h2 className="text-xl font-semibold">Tópicos do Edital</h2>
+          <h2 className="text-xl font-semibold">Tópicos do Edital ({topics.length})</h2>
         </div>
         <div className="flex flex-col">
           {topics.length === 0 && (
-            <p className="p-4 text-center text-muted-foreground">
-              Nenhum tópico adicionado ainda.
+            <p className="p-8 text-center text-muted-foreground">
+              Nenhum tópico no edital. Clique em "Adicionar Tópico" para começar.
             </p>
           )}
 
-          {/* {topics.map((topic) => (
-            <TopicItem key={topic.id} topic={topic} />
-          ))} */}
-          
-          {/* Placeholder por enquanto */}
+          {/* --- INTEGRAÇÃO DA LISTA DE TÓPICOS --- */}
           {topics.map((topic) => (
-            <div key={topic.id} className="flex items-center gap-3 p-4 border-b">
-              <input type="checkbox" checked={topic.isCompleted} readOnly />
-              <span>{topic.name}</span>
-            </div>
+             <TopicItem key={topic.id} topic={topic} />
           ))}
 
         </div>
@@ -171,7 +193,7 @@ export default function EditalVerticalizadoPage() {
   );
 }
 
-// Skeleton para esta página
+// Componente Skeleton (mantido)
 function EditalSkeleton() {
   return (
     <div className="w-full">

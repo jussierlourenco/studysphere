@@ -30,8 +30,9 @@ const nextConfig: NextConfig = {
     ],
   },
   allowedDevOrigins: [
-      "https://*.cloudworkstations.dev",
-  ],
+    "http://localhost:9002",
+    "https://*.cloudworkstations.dev",
+],
 };
 
 export default nextConfig;

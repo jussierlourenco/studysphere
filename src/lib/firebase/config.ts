@@ -4,7 +4,7 @@ import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getFunctions } from "firebase/functions";
 
-// This configuration is automatically populated by your Firebase project.
+// Esta configuração é preenchida pelas variáveis de ambiente do Next.js.
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
@@ -14,13 +14,14 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
-// Initialize Firebase
+// Inicializa o Firebase
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 const auth = getAuth(app);
 const db = getFirestore(app);
-const functions = getFunctions(app, "southamerica-east1");
 
-// The SDK is now configured to connect to production Firebase services.
-// No emulator connections are being used.
+// Inicializa o Functions, apontando para a região correta (southamerica-east1)
+const functions = getFunctions(app, "us-central1");
+
+// O SDK está configurado para conectar aos serviços do Firebase na Nuvem.
 
 export { app, auth, db, functions };

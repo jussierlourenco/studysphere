@@ -81,20 +81,25 @@ export const regenerateWeek = functions
     const userId = context.auth.uid;
     const { planId, weekStartDateString, availability } = data;
 
-    if (!planId || !weekStartDateString || !availability || availability.length !== 7) {
-      throw new functions.https.HttpsError("invalid-argument", "Dados incompletos ou inválidos.");
+    if (!planId || !weekStartDateString || !availability) {
+        throw new functions.https.HttpsError("invalid-argument", "Dados incompletos: planId, weekStartDateString e availability são obrigatórios.");
     }
-
-    // Usamos a string diretamente para criar a data (Cloud Functions geralmente são UTC)
+    
     const weekStart = new Date(weekStartDateString);
     const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekEnd.getDate() + 6);
+    weekEnd.setDate(weekEnd.getDate() + 7); // Final da semana é início + 7 dias para a query.
 
     try {
-        // 1. Criar um mapa de disponibilidade e checagens
+        // 1. Criar um mapa de disponibilidade completo e validado
         const availabilityMap = new Map<number, number>();
-        for(let i=0; i<7; i++) { availabilityMap.set(i, 0); } 
-        availability.forEach(a => availabilityMap.set(a.day, a.hours > 0 ? a.hours : 0));
+        for (let i = 0; i < 7; i++) {
+            availabilityMap.set(i, 0);
+        }
+        availability.forEach(a => {
+            if (a.day >= 0 && a.day <= 6) {
+                availabilityMap.set(a.day, a.hours > 0 ? a.hours : 0);
+            }
+        });
         
         // 2. Buscar Disciplinas e Calcular Proporção Ideal (Pareto)
         const disciplinesSnap = await db
@@ -186,15 +191,16 @@ export const regenerateWeek = functions
         const batch = db.batch();
         const blocksRef = db.collection("users").doc(userId).collection("scheduled_blocks");
         
-        // CORREÇÃO CRÍTICA: FILTRAR POR planId antes de deletar
         const oldBlocksQuery = blocksRef
             .where("planId", "==", planId) 
             .where("date", ">=", weekStart)
-            .where("date", "<=", weekEnd);
+            .where("date", "<", weekEnd); // CORREÇÃO: usar "<" em vez de "<="
             
         const oldBlocksSnap = await oldBlocksQuery.get();
-
+        
+        functions.logger.info(`Deletando ${oldBlocksSnap.size} blocos antigos para o plano ${planId}.`);
         oldBlocksSnap.forEach((doc) => batch.delete(doc.ref));
+        
         finalBlocks.forEach((block) => batch.set(blocksRef.doc(), block));
 
         await batch.commit();
@@ -203,11 +209,12 @@ export const regenerateWeek = functions
         return { success: true, blocksCreated: finalBlocks.length };
 
     } catch (error) {
-      functions.logger.error("Erro CRÍTICO ao replanejar semana: ", error, {data});
+      const err = error as Error;
+      functions.logger.error("Erro CRÍTICO ao replanejar semana: ", err.message, {data, stack: err.stack});
       if (error instanceof functions.https.HttpsError) {
         throw error;
       }
-      throw new functions.https.HttpsError("internal", "Falha catastrófica ao gerar o planejamento.", { detail: (error as Error).message });
+      throw new functions.https.HttpsError("internal", "Falha catastrófica ao gerar o planejamento.", { detail: err.message });
     }
   });
 

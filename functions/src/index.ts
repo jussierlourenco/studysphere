@@ -6,12 +6,13 @@ admin.initializeApp();
 const db = admin.firestore();
 
 // --- CONFIGURAÇÕES E CONSTANTES ---
-const REGION = 'us-central1';
+// CORREÇÃO: Usando a região correta para unificar com o frontend
+const REGION = 'us-central1'; 
 const BLOCK_DURATION_MINUTES = 80;
 const SRS_INTERVALS_DAYS = [1, 7, 30, 90, 180];
 
 // ------------------------------------------------
-// ---- TIPOS DE DADOS (MOVIDOS PARA O TOPO) ----
+// ---- TIPOS DE DADOS ----
 // ------------------------------------------------
 
 type Discipline = {
@@ -67,7 +68,7 @@ function calculateAccuracy(correct: number, attempted: number): number {
 
 
 // ------------------------------------------------
-// ---- FUNÇÃO 1: REPLANEJAR (PARETO) ----
+// ---- FUNÇÃO 1: REPLANEJAR (PARETO) - V2 ----
 // ------------------------------------------------
 
 export const regenerateWeek = onCall({ region: REGION, enforceAppCheck: false },
@@ -115,7 +116,7 @@ export const regenerateWeek = onCall({ region: REGION, enforceAppCheck: false },
         });
 
         if (totalAvailableSlots === 0 || totalWeightPoints === 0) {
-          console.warn("Planejamento não gerado: slots ou pesos zerados.", {totalAvailableSlots, totalWeightPoints});
+          console.warn("Planejamento não gerado: slots ou pesos zerados.", {totalAvailableSlots, totalWeightPoints}); 
           return { success: true, blocksCreated: 0, message: "Sem horas disponíveis ou disciplinas com peso maior que zero." };
         }
 
@@ -284,7 +285,7 @@ export const getDashboardStats = onCall({ region: REGION, enforceAppCheck: false
             throw new HttpsError("unauthenticated", "Usuário não autenticado.");
         }
         const userId = request.auth.uid;
-        // const data = request.data;
+        // const data = request.data; // Removida a declaração de variável não usada
 
         try {
             const sessionsRef = db.collection("users").doc(userId).collection("study_sessions");

@@ -19,7 +19,8 @@ const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-// Inicializa o Functions, apontando para a região correta (southamerica-east1)
+// --- CORREÇÃO FINAL: UNIFICAÇÃO DE REGIÃO ---
+// O Next.js (service 'studio') está em us-central1. As funções devem estar aqui.
 const functions = getFunctions(app, "us-central1");
 
 // O SDK está configurado para conectar aos serviços do Firebase na Nuvem.

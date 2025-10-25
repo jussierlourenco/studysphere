@@ -2,6 +2,7 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import * as admin from "firebase-admin";
+import { zonedTimeToUtc } from "date-fns-tz";
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -14,6 +15,7 @@ type Discipline = {
   id: string;
   name: string;
   importanceWeight: number;
+  planId: string;
 };
 
 type Availability = {
@@ -73,7 +75,7 @@ export const regenerateWeek = onCall({ region: "southamerica-east1" }, async (re
       throw new HttpsError("invalid-argument", "Dados incompletos ou inválidos.");
     }
 
-    const weekStart = new Date(weekStartDateString);
+    const weekStart = zonedTimeToUtc(weekStartDateString, 'UTC');
     const weekEnd = new Date(weekStart);
     weekEnd.setDate(weekEnd.getDate() + 7);
 

@@ -1,31 +1,33 @@
 // functions/src/index.ts
-import { onCall, HttpsError } from "firebase-functions/v2/https";
-import * as logger from "firebase-functions/logger";
-import * as admin from "firebase-admin";
-import { zonedTimeToUtc } from "date-fns-tz";
+import * as admin from 'firebase-admin';
+import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
 
 admin.initializeApp();
 const db = admin.firestore();
 
+// --- CONFIGURAÇÕES E CONSTANTES ---
+const REGION = 'us-central1';
 const BLOCK_DURATION_MINUTES = 80;
 const SRS_INTERVALS_DAYS = [1, 7, 30, 90, 180];
 
-// Tipos
+// ------------------------------------------------
+// ---- TIPOS DE DADOS (MOVIDOS PARA O TOPO) ----
+// ------------------------------------------------
+
 type Discipline = {
   id: string;
   name: string;
   importanceWeight: number;
-  planId: string;
 };
 
 type Availability = {
-  day: number;
+  day: number; // 0 = Dom, 1 = Seg, ..., 6 = Sab
   hours: number;
 };
 
 type RegenerateWeekData = {
   planId: string;
-  weekStartDateString: string;
+  weekStartDateString: string; 
   availability: Availability[];
 };
 
@@ -35,7 +37,7 @@ type NewScheduledBlock = {
   disciplineId: string;
   disciplineName: string;
   durationMinutes: number;
-  studyType: "theory" | "revision" | "questions";
+  studyType: "theory" | "revision" | "questions"; 
   date: admin.firestore.Timestamp;
   importanceWeight: number;
 };
@@ -45,9 +47,13 @@ type StudySessionInput = {
     disciplineId: string;
     disciplineName: string;
     studyType: 'theory' | 'revision' | 'questions' | 'reading';
-    topicIds: string[];
-    date: string;
+    topicIds: string[]; 
+    date: string; 
 };
+
+// ------------------------------------------------
+// ---- FUNÇÕES AUXILIARES ----
+// ------------------------------------------------
 
 function calculateDueDate(originalDate: Date, intervalDays: number): Date {
     const dueDate = new Date(originalDate);
@@ -61,29 +67,32 @@ function calculateAccuracy(correct: number, attempted: number): number {
 
 
 // ------------------------------------------------
-// ---- FUNÇÃO 1: REPLANEJAR (PARETO) - FIXADO ----
+// ---- FUNÇÃO 1: REPLANEJAR (PARETO) ----
 // ------------------------------------------------
 
-export const regenerateWeek = onCall({ region: "southamerica-east1" }, async (request) => {
+export const regenerateWeek = onCall({ region: REGION, enforceAppCheck: false },
+  async (request: CallableRequest<RegenerateWeekData>) => {
     if (!request.auth) {
       throw new HttpsError("unauthenticated", "Você precisa estar logado.");
     }
     const userId = request.auth.uid;
-    const { planId, weekStartDateString, availability } = request.data as RegenerateWeekData;
+    const data = request.data;
+    const { planId, weekStartDateString, availability } = data;
 
     if (!planId || !weekStartDateString || !availability || availability.length !== 7) {
       throw new HttpsError("invalid-argument", "Dados incompletos ou inválidos.");
     }
 
-    const weekStart = zonedTimeToUtc(weekStartDateString, 'UTC');
+    const weekStart = new Date(weekStartDateString);
     const weekEnd = new Date(weekStart);
     weekEnd.setDate(weekEnd.getDate() + 7);
 
     try {
         const availabilityMap = new Map<number, number>();
-        for(let i=0; i<7; i++) { availabilityMap.set(i, 0); }
-        availability.forEach(a => availabilityMap.set(a.day, a.hours > 0 ? a.hours : 0));
+        for(let i=0; i<7; i++) { availabilityMap.set(i, 0); } 
+        availability.forEach((a: Availability) => availabilityMap.set(a.day, a.hours > 0 ? a.hours : 0));
 
+        // 2. Buscar Disciplinas e Calcular Proporção Ideal (Pareto)
         const disciplinesSnap = await db
             .collection("users").doc(userId).collection("plans").doc(planId)
             .collection("disciplines").get();
@@ -106,7 +115,7 @@ export const regenerateWeek = onCall({ region: "southamerica-east1" }, async (re
         });
 
         if (totalAvailableSlots === 0 || totalWeightPoints === 0) {
-          logger.warn("Planejamento não gerado: slots ou pesos zerados.", {totalAvailableSlots, totalWeightPoints});
+          console.warn("Planejamento não gerado: slots ou pesos zerados.", {totalAvailableSlots, totalWeightPoints});
           return { success: true, blocksCreated: 0, message: "Sem horas disponíveis ou disciplinas com peso maior que zero." };
         }
 
@@ -120,6 +129,7 @@ export const regenerateWeek = onCall({ region: "southamerica-east1" }, async (re
             totalIdealBlocks += ideal;
         });
 
+        // Ajuste fino
         let diff = totalAvailableSlots - totalIdealBlocks;
         let discIndex = 0;
         while (diff !== 0 && discIndex < disciplines.length * 2) {
@@ -134,6 +144,7 @@ export const regenerateWeek = onCall({ region: "southamerica-east1" }, async (re
             discIndex++;
         }
 
+        // 3. Lógica de Distribuição Diária
         const finalBlocks: NewScheduledBlock[] = [];
         const blocksPlacedPerDiscipline: { [key: string]: number } = {};
         disciplines.forEach((d) => { blocksPlacedPerDiscipline[d.id] = 0; });
@@ -141,7 +152,9 @@ export const regenerateWeek = onCall({ region: "southamerica-east1" }, async (re
         for (let i = 0; i < 7; i++) {
             const dayDate = new Date(weekStart);
             dayDate.setDate(dayDate.getDate() + i);
+
             let slotsForThisDay = Math.floor(((availabilityMap.get(i) || 0) * 60) / BLOCK_DURATION_MINUTES);
+
             let currentDiscIdx = 0;
             while(slotsForThisDay > 0 && currentDiscIdx < disciplines.length) {
                 const discipline = disciplines[currentDiscIdx];
@@ -163,22 +176,28 @@ export const regenerateWeek = onCall({ region: "southamerica-east1" }, async (re
             }
         }
 
+        // 4. Salvar no Firestore
         const batch = db.batch();
         const blocksRef = db.collection("users").doc(userId).collection("scheduled_blocks");
+
         const oldBlocksQuery = blocksRef
             .where("planId", "==", planId)
             .where("date", ">=", weekStart)
-            .where("date", "<", weekEnd);
+            .where("date", "<", weekEnd); 
+
         const oldBlocksSnap = await oldBlocksQuery.get();
-        logger.info(`Deletando ${oldBlocksSnap.size} blocos antigos para o plano ${planId}.`);
+
+        console.info(`Deletando ${oldBlocksSnap.size} blocos antigos para o plano ${planId}.`);
         oldBlocksSnap.forEach((doc) => batch.delete(doc.ref));
         finalBlocks.forEach((block) => batch.set(blocksRef.doc(), block));
+
         await batch.commit();
 
-        logger.info(`Planejamento refeito para ${userId} no plano ${planId}`, {blocksCreated: finalBlocks.length});
+        console.info(`Planejamento refeito para ${userId} no plano ${planId}`, {blocksCreated: finalBlocks.length});
         return { success: true, blocksCreated: finalBlocks.length };
+
     } catch (error) {
-      logger.error("Erro CRÍTICO ao replanejar semana: ", error, {data: request.data});
+      console.error("Erro CRÍTICO ao replanejar semana: ", error, {data});
       if (error instanceof HttpsError) {
         throw error;
       }
@@ -191,136 +210,145 @@ export const regenerateWeek = onCall({ region: "southamerica-east1" }, async (re
 // ---- FUNÇÃO 2: AGENDAR REVISÕES (SRS) ----
 // ------------------------------------------------
 
-export const scheduleReviews = onCall({ region: "southamerica-east1" }, async (request) => {
-    if (!request.auth) {
-        throw new HttpsError("unauthenticated", "Usuário não autenticado.");
-    }
-    const userId = request.auth.uid;
-    const data = request.data as StudySessionInput;
-
-    if (data.studyType !== 'theory' && data.studyType !== 'reading') {
-        return { success: false, message: "Apenas estudos de teoria/leitura geram novas revisões." };
-    }
-
-    if (!data.topicIds || data.topicIds.length === 0) {
-        return { success: false, message: "Sessão sem tópicos associados não gera revisões." };
-    }
-
-    const batch = db.batch();
-    const reviewsRef = db.collection("users").doc(userId).collection("reviews");
-
-    const originalStudyDate = new Date(data.date);
-    const topicsRef = db.collection(`users/${userId}/plans/${data.planId}/disciplines/${data.disciplineId}/topics`);
-
-    const topicIdsForQuery = data.topicIds.slice(0, 10);
-    const topicsSnap = await topicsRef.where(admin.firestore.FieldPath.documentId(), 'in', topicIdsForQuery).get();
-    const topicIdToNameMap = new Map<string, string>();
-    topicsSnap.forEach(doc => {
-        topicIdToNameMap.set(doc.id, doc.data().name || "Tópico sem nome");
-    });
-
-    let reviewsScheduledCount = 0;
-
-    for (const topicId of data.topicIds) {
-        const topicName = topicIdToNameMap.get(topicId) || "Tópico não encontrado";
-
-        for (const intervalDays of SRS_INTERVALS_DAYS) {
-            const dueDate = calculateDueDate(originalStudyDate, intervalDays);
-            const newReviewRef = reviewsRef.doc();
-            batch.set(newReviewRef, {
-                userId: userId,
-                planId: data.planId,
-                disciplineId: data.disciplineId,
-                topicId: topicId,
-                topicName: topicName,
-                disciplineName: data.disciplineName,
-                dueDate: admin.firestore.Timestamp.fromDate(dueDate),
-                originalStudyDate: admin.firestore.Timestamp.fromDate(originalStudyDate),
-                intervalDays: intervalDays,
-                status: 'programmed',
-                createdAt: admin.firestore.FieldValue.serverTimestamp(),
-            });
-            reviewsScheduledCount++;
+export const scheduleReviews = onCall({ region: REGION, enforceAppCheck: false },
+    async (request: CallableRequest<StudySessionInput>) => {
+        if (!request.auth) {
+            throw new HttpsError("unauthenticated", "Usuário não autenticado.");
         }
-    }
+        const userId = request.auth.uid;
+        const data = request.data;
 
-    if (reviewsScheduledCount > 0) {
-        await batch.commit();
-    }
+        if (data.studyType !== 'theory' && data.studyType !== 'reading') {
+            return { success: false, message: "Apenas estudos de teoria/leitura geram novas revisões." };
+        }
 
-    return { success: true, reviewsScheduled: reviewsScheduledCount };
-});
+        if (!data.topicIds || data.topicIds.length === 0) {
+            return { success: false, message: "Sessão sem tópicos associados não gera revisões." };
+        }
+
+        const batch = db.batch();
+        const reviewsRef = db.collection("users").doc(userId).collection("reviews");
+
+        const originalStudyDate = new Date(data.date);
+        const topicsRef = db.collection(`users/${userId}/plans/${data.planId}/disciplines/${data.disciplineId}/topics`);
+
+        const topicIdsForQuery = data.topicIds.slice(0, 10);
+        const topicsSnap = await topicsRef.where(admin.firestore.FieldPath.documentId(), 'in', topicIdsForQuery).get();
+        const topicIdToNameMap = new Map<string, string>();
+        topicsSnap.forEach(doc => {
+            topicIdToNameMap.set(doc.id, doc.data().name || "Tópico sem nome");
+        });
+
+        let reviewsScheduledCount = 0;
+
+        for (const topicId of data.topicIds) {
+            const topicName = topicIdToNameMap.get(topicId) || "Tópico não encontrado";
+
+            for (const intervalDays of SRS_INTERVALS_DAYS) {
+
+                const dueDate = calculateDueDate(originalStudyDate, intervalDays);
+
+                const newReviewRef = reviewsRef.doc();
+                batch.set(newReviewRef, {
+                    userId: userId,
+                    planId: data.planId,
+                    disciplineId: data.disciplineId,
+                    topicId: topicId,
+                    topicName: topicName,
+                    disciplineName: data.disciplineName,
+                    dueDate: admin.firestore.Timestamp.fromDate(dueDate),
+                    originalStudyDate: admin.firestore.Timestamp.fromDate(originalStudyDate),
+                    intervalDays: intervalDays,
+                    status: 'programmed',
+                    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+                });
+                reviewsScheduledCount++;
+            }
+        }
+
+        if (reviewsScheduledCount > 0) {
+            await batch.commit();
+        }
+
+        return { success: true, reviewsScheduled: reviewsScheduledCount };
+    });
 
 
 // ------------------------------------------------
 // ---- FUNÇÃO 3: OBTER ESTATÍSTICAS (KPIs) ----
 // ------------------------------------------------
 
-export const getDashboardStats = onCall({ region: "southamerica-east1" }, async (request) => {
-    if (!request.auth) {
-        throw new HttpsError("unauthenticated", "Usuário não autenticado.");
-    }
-    const userId = request.auth.uid;
+export const getDashboardStats = onCall({ region: REGION, enforceAppCheck: false },
+    async (request: CallableRequest<any>) => {
+        if (!request.auth) {
+            throw new HttpsError("unauthenticated", "Usuário não autenticado.");
+        }
+        const userId = request.auth.uid;
+        // const data = request.data;
 
-    try {
-        const sessionsRef = db.collection("users").doc(userId).collection("study_sessions");
-        const sessionsSnap = await sessionsRef.get();
+        try {
+            const sessionsRef = db.collection("users").doc(userId).collection("study_sessions");
+            const sessionsSnap = await sessionsRef.get();
 
-        let totalDurationSeconds = 0;
-        let totalQuestionsCorrect = 0;
-        let totalQuestionsAttempted = 0;
-        const sessions = sessionsSnap.docs.map(doc => doc.data());
+            let totalDurationSeconds = 0;
+            let totalQuestionsCorrect = 0;
+            let totalQuestionsAttempted = 0;
+            const sessions = sessionsSnap.docs.map(doc => doc.data());
 
-        sessions.forEach(session => {
-            totalDurationSeconds += session.durationSeconds || 0;
-            totalQuestionsCorrect += session.questionsCorrect || 0;
-            totalQuestionsAttempted += session.questionsAttempted || 0;
-        });
-
-        const topicPerformance: { [topicId: string]: { name: string, correct: number, attempted: number, disciplineName: string } } = {};
-
-        sessions.forEach(session => {
-            const topicIds = (session.topicIds || []);
-            const topicFraction = (topicIds.length > 0) ? 1 / topicIds.length : 1;
-
-            topicIds.forEach((topicId: string) => {
-                if (!topicPerformance[topicId]) {
-                    topicPerformance[topicId] = {
-                        name: "Tópico Desconhecido",
-                        correct: 0,
-                        attempted: 0,
-                        disciplineName: session.disciplineName || 'Geral',
-                    };
-                }
-
-                topicPerformance[topicId].correct += (session.questionsCorrect || 0) * topicFraction;
-                topicPerformance[topicId].attempted += (session.questionsAttempted || 0) * topicFraction;
+            // 1. Agregação Primária
+            sessions.forEach(session => {
+                totalDurationSeconds += session.durationSeconds || 0;
+                totalQuestionsCorrect += session.questionsCorrect || 0;
+                totalQuestionsAttempted += session.questionsAttempted || 0;
             });
-        });
 
-        const topErrorTopics = Object.entries(topicPerformance)
-            .map(([id, data]) => ({
-                ...data,
-                id,
-                errors: data.attempted - data.correct,
-                accuracy: calculateAccuracy(data.correct, data.attempted),
-            }))
-            .filter(item => item.attempted > 0 && item.errors > 0)
-            .sort((a, b) => b.errors - a.errors)
-            .slice(0, 10);
+            // 2. Tabela de Desempenho por Tópico (Top Erros)
+            const topicPerformance: { [topicId: string]: { name: string, correct: number, attempted: number, disciplineName: string } } = {};
 
-        return {
-            totalTimeHours: Math.floor(totalDurationSeconds / 3600),
-            totalTimeMinutes: Math.round((totalDurationSeconds % 3600) / 60),
-            totalQuestionsAttempted,
-            globalAccuracy: calculateAccuracy(totalQuestionsCorrect, totalQuestionsAttempted),
-            topErrorTopics,
-            evolutionTimeline: [],
-            disciplinePerformance: [],
-        };
+            sessions.forEach(session => {
+                const topicIds = (session.topicIds || []);
+                const topicFraction = (topicIds.length > 0) ? 1 / topicIds.length : 1;
 
-    } catch (error) {
-        logger.error("Erro no getDashboardStats:", error);
-        throw new HttpsError("internal", "Falha ao calcular estatísticas.");
-    }
-});
+                topicIds.forEach((topicId: string) => {
+                    if (!topicPerformance[topicId]) {
+                        topicPerformance[topicId] = {
+                            name: "Tópico Desconhecido",
+                            correct: 0,
+                            attempted: 0,
+                            disciplineName: session.disciplineName || 'Geral',
+                        };
+                    }
+
+                    topicPerformance[topicId].correct += (session.questionsCorrect || 0) * topicFraction;
+                    topicPerformance[topicId].attempted += (session.questionsAttempted || 0) * topicFraction;
+                });
+            });
+
+            // Converte para um array ordenado
+            const topErrorTopics = Object.entries(topicPerformance)
+                .map(([id, data]) => ({
+                    ...data,
+                    id,
+                    errors: data.attempted - data.correct,
+                    accuracy: calculateAccuracy(data.correct, data.attempted),
+                }))
+                .filter(item => item.attempted > 0 && item.errors > 0)
+                .sort((a, b) => b.errors - a.errors)
+                .slice(0, 10);
+
+            // 3. Estrutura de Retorno Final
+            return {
+                totalTimeHours: Math.floor(totalDurationSeconds / 3600),
+                totalTimeMinutes: Math.round((totalDurationSeconds % 3600) / 60),
+                totalQuestionsAttempted,
+                globalAccuracy: calculateAccuracy(totalQuestionsCorrect, totalQuestionsAttempted),
+                topErrorTopics,
+                evolutionTimeline: [],
+                disciplinePerformance: [],
+            };
+
+        } catch (error) {
+            console.error("Erro no getDashboardStats:", error);
+            throw new HttpsError("internal", "Falha ao calcular estatísticas.");
+        }
+    });

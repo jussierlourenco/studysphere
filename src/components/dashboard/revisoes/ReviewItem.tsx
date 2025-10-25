@@ -1,6 +1,7 @@
 // src/components/dashboard/revisoes/ReviewItem.tsx
 "use client";
 
+import Link from "next/link";
 import { Review } from "@/types/types";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";

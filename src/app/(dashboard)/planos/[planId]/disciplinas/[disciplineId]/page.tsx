@@ -58,7 +58,7 @@ export default function EditalVerticalizadoPage() {
         console.error("Disciplina não encontrada!");
       }
     };
-    fetchPlan();
+    fetchDiscipline();
 
     // 2. Busca os TÓPICOS (em tempo real)
     const topicsRef = collection(disciplineDocRef, "topics");

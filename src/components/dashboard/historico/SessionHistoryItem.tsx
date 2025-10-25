@@ -33,7 +33,11 @@ function formatDuration(seconds: number) {
 
 
 export function SessionHistoryItem({ session }: SessionHistoryItemProps) {
-  const formattedDate = format(session.date.toDate(), "dd 'de' MMM, yyyy 'às' HH:mm", { locale: ptBR });
+  // FIX: Check if session.date exists before calling toDate()
+  const formattedDate = session.date 
+    ? format(session.date.toDate(), "dd 'de' MMM, yyyy 'às' HH:mm", { locale: ptBR })
+    : "Processando...";
+    
   const duration = formatDuration(session.durationSeconds);
   const performance = session.questionsAttempted > 0 
     ? ((session.questionsCorrect / session.questionsAttempted) * 100).toFixed(0)

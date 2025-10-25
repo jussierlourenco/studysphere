@@ -31,11 +31,11 @@ export const regenerateWeek = functions
   // Se seu projeto está em "us-central1", mude aqui.
   .region("us-central1")
   .https.onCall(async (data, context) => {
-    // 1. Validar Autenticação
+    // 1. Validar Autenticação (REMOVIDO - onCall já faz isso)
     if (!context.auth) {
       throw new functions.https.HttpsError(
         "unauthenticated",
-        "Você precisa estar logado."
+        "Você precisa estar logado para executar esta ação."
       );
     }
     const userId = context.auth.uid;
@@ -58,8 +58,9 @@ export const regenerateWeek = functions
     const weekStart = new Date(weekStartDateString);
     const weekEnd = endOfWeek(weekStart);
 
-    const finalBlocks: any[] = [];
+    let finalBlocks: any[] = [];
     try {
+      finalBlocks = []; // Garante que o array está limpo
       // --- 3. Lógica do Pareto (O Cérebro) ---
 
       // a. Buscar todas as disciplinas do plano
@@ -164,6 +165,10 @@ export const regenerateWeek = functions
       
     } catch (error) {
       console.error("Erro ao replanejar semana: ", error);
+      // Assegura que o erro original seja propagado se for um HttpsError
+      if (error instanceof functions.https.HttpsError) {
+        throw error;
+      }
       throw new functions.https.HttpsError(
         "internal",
         "Falha ao gerar o planejamento."

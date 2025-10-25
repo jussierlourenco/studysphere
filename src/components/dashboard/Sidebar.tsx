@@ -12,27 +12,25 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Home,
   LayoutGrid,
-  FileText,
   CalendarDays,
   Repeat,
   History,
   BarChart,
   ClipboardCheck,
   LogOut,
-  // BookMarked (não é mais necessário, pois removemos o link)
+  // FileText foi removido da lista de links, então o removemos daqui
 } from "lucide-react";
 
 // 1. Definir nossa estrutura de links de navegação
 const navLinks = [
-  // CORREÇÃO 1: Links apontam para a raiz (ex: /planos), não /dashboard/planos
-  { name: "Home", href: "/dashboard", icon: Home }, // /dashboard é a exceção (nossa página principal)
+  // CORREÇÃO CRÍTICA: O link 'Home' deve ser a raiz '/' para a nova página do painel.
+  { name: "Home", href: "/", icon: Home }, // <-- CORRIGIDO para a raiz do domínio
   { name: "Planos", href: "/planos", icon: LayoutGrid },
   { name: "Planejamento", href: "/planejamento", icon: CalendarDays },
   { name: "Revisões", href: "/revisoes", icon: Repeat },
   { name: "Histórico", href: "/historico", icon: History },
   { name: "Estatísticas", href: "/estatisticas", icon: BarChart },
   { name: "Simulados", href: "/simulados", icon: ClipboardCheck },
-  // CORREÇÃO 2: Link "Disciplinas" foi removido (ele causava o erro 404)
 ];
 
 export function Sidebar() {
@@ -44,7 +42,8 @@ export function Sidebar() {
     <aside className="w-64 flex-shrink-0 bg-background shadow-lg flex flex-col h-screen">
       {/* 1. Seção do Logo (Topo) */}
       <div className="p-4 border-b h-16 flex items-center">
-        <Link href="/dashboard" className="flex items-center gap-2">
+        {/* Link do logo também deve apontar para a raiz */}
+        <Link href="/" className="flex items-center gap-2">
           <Logo />
           <span className="text-xl font-headline font-bold text-primary">
             StudySphere
@@ -56,10 +55,10 @@ export function Sidebar() {
       <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
         {navLinks.map((link) => {
           // Verifica se o link está ativo
-          // /dashboard é um caso especial (só ativo se for exato)
+          // Para a Home ("/"), só ative se o pathname for exatamente "/" ou "/dashboard"
           const isActive =
-            link.href === "/dashboard"
-              ? pathname === link.href
+            link.href === "/"
+              ? pathname === "/" || pathname === "/dashboard" 
               : pathname.startsWith(link.href);
 
           return (
@@ -70,8 +69,8 @@ export function Sidebar() {
                 flex items-center gap-3 rounded-lg px-3 py-2 transition-all text-sm font-medium
                 ${
                   isActive
-                    ? "bg-primary text-primary-foreground" // Estilo Ativo
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground" // Estilo Padrão
+                    ? "bg-primary text-primary-foreground" 
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 }
               `}
             >

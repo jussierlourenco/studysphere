@@ -3,12 +3,13 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/auth-context";
+// Adicionado httpsCallableFromURL para resolver o problema de rede/proxy
 import { functions } from "@/lib/firebase/config";
-import { httpsCallable } from "firebase/functions";
+import { httpsCallable, httpsCallableFromURL } from "firebase/functions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Loader2, Clock, CheckCircle, XCircle } from "lucide-react";
+import { Loader2, Clock, CheckCircle, ListTodo, BookOpenCheck } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 // Definição simples da estrutura de retorno da Cloud Function
@@ -27,7 +28,10 @@ type StatsData = {
     }[];
 };
 
-const DUMMY_PLAN_ID = "vK3bHnBn0Ua0edMtJ10R"; // Seu ID de Plano Fixo
+const DUMMY_PLAN_ID = "vK3bHnBn0Ua0edMtJ10R"; 
+// URL CORRETA DA FUNÇÃO (Força a chamada para o domínio implantado em southamerica-east1)
+const STATS_FUNCTION_URL = "https://southamerica-east1-estudo-app-99ffc.cloudfunctions.net/getDashboardStats";
+
 
 export default function EstatisticasPage() {
     const { currentUser } = useAuth();
@@ -44,18 +48,24 @@ export default function EstatisticasPage() {
         const fetchStats = async () => {
             setLoading(true);
             try {
-                // Chama a Cloud Function para obter as estatísticas agregadas
-                const getStats = httpsCallable(functions, "getDashboardStats");
+                // --- CORREÇÃO 1: Usar httpsCallableFromURL para resolver o erro CORS/Rede ---
+                const getStats = httpsCallableFromURL(functions, STATS_FUNCTION_URL);
                 
-                // Enviamos o planId, mas a V1 da função ignora o filtro por enquanto
-                const result = await getStats({ planId: DUMMY_PLAN_ID }); 
+                // --- CORREÇÃO 2: Enviar o objeto de dados explicitamente ---
+                // O erro "Invalid Request" é porque a função espera um objeto.
+                const result = await getStats({
+                     planId: DUMMY_PLAN_ID,
+                     dateRangeStart: null, 
+                     dateRangeEnd: null 
+                }); 
                 
                 setStats(result.data as StatsData);
             } catch (error: any) {
                 console.error("Erro ao carregar estatísticas:", error);
+                // O erro de conexão na nuvem é comum, dê um feedback útil
                 toast({
-                    title: "Erro de Conexão",
-                    description: error.message || "Falha ao buscar dados estatísticos.",
+                    title: "Erro ao buscar Estatísticas",
+                    description: "Falha na comunicação com o servidor. Verifique os logs da função Cloud.",
                     variant: "destructive",
                 });
             } finally {
@@ -64,9 +74,9 @@ export default function EstatisticasPage() {
         };
 
         fetchStats();
-    }, [currentUser]); // Roda sempre que o usuário logar
+    }, [currentUser]);
 
-    // Componente de carregamento para os cards
+    // Componente de carregamento para os cards (MANTIDO)
     const renderStatCard = (title: string, value: string | JSX.Element, Icon: any) => (
         <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -84,7 +94,7 @@ export default function EstatisticasPage() {
     }
 
     if (!stats) {
-        return <p className="text-muted-foreground">Não foi possível carregar as estatísticas. Verifique sua conexão e logs.</p>;
+        return <p className="text-muted-foreground">Não foi possível carregar as estatísticas. Tente novamente após registrar mais estudos.</p>;
     }
     
     const totalDuration = `${stats.totalTimeHours}h ${stats.totalTimeMinutes}m`;
@@ -130,7 +140,7 @@ export default function EstatisticasPage() {
                                             <p className="text-xs text-muted-foreground">{topic.disciplineName}</p>
                                         </TableCell>
                                         <TableCell className="text-center text-lg font-bold text-red-500">
-                                            {topic.errors}
+                                            {topic.errors.toFixed(0)}
                                         </TableCell>
                                         <TableCell className="text-right font-bold text-lg">
                                             {topic.accuracy.toFixed(1)}%

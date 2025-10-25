@@ -127,7 +127,15 @@ export const regenerateWeek = functions
           dayIndex++;
         }
         
-        const dayOffset = availability[dayIndex % 7].day;
+        const dayOffset = availability[dayIndex % 7]?.day;
+        // Check for undefined dayOffset before proceeding
+        if (dayOffset === undefined) {
+          // This can happen if the availability array is smaller than expected
+          // or dayIndex goes out of bounds. We can skip this block.
+           console.warn(`Skipping block distribution for pool index ${dayIndex} due to missing availability.`);
+           return; // Skip this iteration
+        }
+        
         const blockDate = new Date(weekStart);
         blockDate.setDate(blockDate.getDate() + dayOffset);
         

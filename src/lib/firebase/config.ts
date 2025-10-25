@@ -1,8 +1,8 @@
 // src/lib/firebase/config.ts
 import { initializeApp, getApps, getApp } from "firebase/app";
-import { getAuth, connectAuthEmulator } from "firebase/auth";
-import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
-import { getFunctions, connectFunctionsEmulator } from "firebase/functions";
+import { getAuth } from "firebase/auth";
+import { getFirestore } from "firebase/firestore";
+import { getFunctions } from "firebase/functions";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -16,26 +16,6 @@ const firebaseConfig = {
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 const auth = getAuth(app);
 const db = getFirestore(app);
-const functions = getFunctions(app, "southamerica-east1"); // Mantenha a região
-
-console.log("--- FORÇANDO CONEXÃO COM EMULADORES (usando 127.0.0.1) ---");
-
-try {
-  // --- MUDANÇA AQUI ---
-  console.log("Conectando Auth Emulator -> 127.0.0.1:9099");
-  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
-
-  // --- MUDANÇA AQUI ---
-  console.log("Conectando Firestore Emulator -> 127.0.0.1:8080");
-  connectFirestoreEmulator(db, "127.0.0.1", 8080);
-
-  // --- MUDANÇA AQUI ---
-  console.log("Conectando Functions Emulator -> 127.0.0.1:5001");
-  connectFunctionsEmulator(functions, "127.0.0.1", 5001);
-
-  console.log("--- Conexão com Emuladores (tentativa) concluída ---");
-} catch (e) {
-  console.error("--- ERRO ao conectar com Emuladores ---", e);
-}
+const functions = getFunctions(app, "us-central1");
 
 export { app, auth, db, functions };

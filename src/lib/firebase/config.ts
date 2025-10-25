@@ -1,3 +1,4 @@
+
 // src/lib/firebase/config.ts
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getAuth, connectAuthEmulator } from "firebase/auth";
@@ -26,14 +27,15 @@ if (process.env.NODE_ENV === "development") {
   try {
     // Verificações para evitar reconexão no HMR (Hot Module Replacement)
     if (!auth.emulatorConfig) {
-      connectAuthEmulator(auth, "http://localhost:9099");
+      connectAuthEmulator(auth, "http://0.0.0.0:9099");
     }
+    // @ts-ignore
     if (!db.emulator) {
-      connectFirestoreEmulator(db, "localhost", 8080);
+      connectFirestoreEmulator(db, "0.0.0.0", 8080);
     }
     // @ts-ignore - _emulator is a private property
     if (!functions._emulator) {
-      connectFunctionsEmulator(functions, "localhost", 5001);
+      connectFunctionsEmulator(functions, "0.0.0.0", 5001);
     }
     console.log("Successfully configured Firebase emulators"); // Log para confirmar
   } catch (e) {

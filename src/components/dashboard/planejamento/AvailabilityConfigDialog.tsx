@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 
-// O TIPO DailyAvailability (necessário para o Page.tsx)
+// O TIPO DailyAvailability
 export type DailyAvailability = {
   day: number; // 0 = Dom, 1 = Seg, ..., 6 = Sab
   dayName: string; 
@@ -36,28 +36,31 @@ export function AvailabilityConfigDialog({
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  // Usa o estado inicial recebido como base
-  const [formData, setFormData] = useState(initialAvailability);
+  
+  // Faz uma cópia profunda para o estado interno
+  const [formData, setFormData] = useState<DailyAvailability[]>([...initialAvailability]);
 
-  // Garante que o formulário atualize quando a prop inicial mudar (ex: ao carregar do LocalStorage)
+  // Atualiza o formData interno sempre que o initialAvailability mudar (ex: ao abrir)
   useState(() => {
-    setFormData(initialAvailability);
-  }, [initialAvailability]);
+    if (open) { // Apenas se estiver aberto, ou inicializa com a cópia
+       setFormData([...initialAvailability]);
+    }
+  }, [initialAvailability, open]);
 
 
   const handleHourChange = (dayIndex: number, newHours: string) => {
-    // Garante que o valor seja um número inteiro positivo
+    // Garante que o valor seja um número inteiro positivo e no máximo 12h
     const hours = parseInt(newHours) || 0;
     setFormData(prev => 
       prev.map(day => 
-        day.day === dayIndex ? { ...day, hours: Math.max(0, Math.min(12, hours)) } : day // Limite em 12h
+        day.day === dayIndex ? { ...day, hours: Math.max(0, Math.min(12, hours)) } : day
       )
     );
   };
 
   const handleSave = () => {
     setLoading(true);
-    // Chama a função onSave do pai (page.tsx) para atualizar o estado e o LocalStorage
+    // Chama a função onSave do pai para atualizar o estado e o LocalStorage
     onSave(formData);
     
     toast({
@@ -91,7 +94,6 @@ export function AvailabilityConfigDialog({
                 type="number"
                 min="0"
                 max="12"
-                // Garante que o campo esteja vazio se o valor for 0, para melhor UX
                 value={day.hours === 0 ? "" : day.hours.toString()} 
                 onChange={(e) => handleHourChange(day.day, e.target.value)}
                 className="w-20 text-center"

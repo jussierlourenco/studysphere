@@ -1,10 +1,7 @@
 // functions/src/index.ts
-import * as functions from "firebase-functions/v1";
+import * as functions from "firebase-functions/v1"; 
 import * as admin from "firebase-admin";
 import { CallableContext } from "firebase-functions/v1/https";
-import { endOfWeek, startOfWeek } from "date-fns";
-import { ptBR } from "date-fns/locale";
-
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -19,7 +16,7 @@ type Discipline = {
 };
 
 type Availability = {
-  day: number; // 0 = Domingo, 1 = Segunda, etc.
+  day: number; // 0 = Dom, 1 = Seg, ..., 6 = Sab
   hours: number;
 };
 
@@ -29,19 +26,23 @@ type RegenerateWeekData = {
   availability: Availability[];
 };
 
+// Tipo para os blocos que vamos criar (inclui o peso)
 type NewScheduledBlock = {
   userId: string;
   planId: string;
   disciplineId: string;
   disciplineName: string;
   durationMinutes: number;
-  studyType: "theory" | "revision" | "questions";
+  studyType: "theory" | "revision" | "questions"; 
   date: admin.firestore.Timestamp;
+  importanceWeight: number; // <--- O PESO ADICIONADO
 };
 
 
+// ---- A FUNÇÃO CHAMÁVEL "REPLANEJAR" v2 (FINAL) ----
+
 export const regenerateWeek = functions
-  .region("us-central1")
+  .region("southamerica-east1") // Mantenha sua região correta
   .https.onCall(async (data: RegenerateWeekData, context: CallableContext) => {
     if (!context.auth) {
       throw new functions.https.HttpsError("unauthenticated", "Você precisa estar logado.");
@@ -49,61 +50,47 @@ export const regenerateWeek = functions
     const userId = context.auth.uid;
     const { planId, weekStartDateString, availability } = data;
 
-    if (!planId || !weekStartDateString || !availability) {
-      throw new functions.https.HttpsError("invalid-argument", "Dados incompletos ou inválidos (planId, weekStartDateString, availability).");
+    if (!planId || !weekStartDateString || !availability || availability.length !== 7) {
+      throw new functions.https.HttpsError("invalid-argument", "Dados incompletos ou inválidos.");
     }
 
+    const weekStart = new Date(weekStartDateString);
+    const weekEnd = new Date(weekStart);
+    weekEnd.setDate(weekEnd.getDate() + 6);
+
     try {
-      const weekStart = startOfWeek(new Date(weekStartDateString), { locale: ptBR });
-      const weekEnd = endOfWeek(new Date(weekStartDateString), { locale: ptBR });
-
-      // --- ROBUST AVAILABILITY HANDLING ---
-      // Create a complete map for all 7 days (0-6)
-      const availabilityMap = new Map<number, number>();
-      for (let i = 0; i < 7; i++) {
-        availabilityMap.set(i, 0); // Default to 0 hours
-      }
-      // Populate with user-provided hours
-      availability.forEach(a => {
-        if (a.day >= 0 && a.day <= 6) {
-          availabilityMap.set(a.day, a.hours);
-        }
-      });
-
-
+      // 2. Buscar Disciplinas e Calcular Proporção Ideal (Pareto)
       const disciplinesSnap = await db
         .collection("users").doc(userId).collection("plans").doc(planId)
         .collection("disciplines").get();
 
       if (disciplinesSnap.empty) {
-        throw new functions.https.HttpsError("not-found", "Nenhuma disciplina encontrada para este plano.");
+        throw new functions.https.HttpsError("not-found", "Nenhuma disciplina encontrada neste plano.");
       }
 
       const disciplines: Discipline[] = [];
       disciplinesSnap.forEach((doc) => {
         disciplines.push({ id: doc.id, ...doc.data() } as Discipline);
       });
-      disciplines.sort((a, b) => b.importanceWeight - a.importanceWeight);
+      disciplines.sort((a, b) => b.importanceWeight - a.importanceWeight); // Ordena por peso
 
-      const totalWeightPoints = disciplines.reduce((sum, disc) => sum + disc.importanceWeight, 0);
-
-      // Calculate total slots from the robust map
-      let totalAvailableSlots = 0;
-      availabilityMap.forEach(hours => {
-        totalAvailableSlots += Math.floor((hours * 60) / BLOCK_DURATION_MINUTES);
+      let totalWeightPoints = 0;
+      disciplines.forEach((disc) => {
+        totalWeightPoints += disc.importanceWeight;
       });
 
-      if (totalAvailableSlots === 0) {
-        return { success: true, blocksCreated: 0, message: "Nenhum horário disponível para estudo." };
-      }
-      if (totalWeightPoints === 0) {
-        throw new functions.https.HttpsError("failed-precondition", "O peso das disciplinas é zero. Não é possível planejar.");
+      let totalAvailableSlots = 0;
+      availability.forEach((day) => {
+        totalAvailableSlots += Math.floor((day.hours * 60) / BLOCK_DURATION_MINUTES);
+      });
+
+      if (totalAvailableSlots === 0 || totalWeightPoints === 0) {
+        throw new functions.https.HttpsError("failed-precondition", "Tempo disponível ou disciplinas (com peso) insuficientes.");
       }
 
-
+      const minutesPerWeightPoint = (totalAvailableSlots * BLOCK_DURATION_MINUTES) / totalWeightPoints; 
       const idealBlocksPerDiscipline: { [key: string]: number } = {};
       let totalIdealBlocks = 0;
-      const minutesPerWeightPoint = (totalAvailableSlots * BLOCK_DURATION_MINUTES) / totalWeightPoints;
 
       disciplines.forEach((disc) => {
         const ideal = Math.round((disc.importanceWeight * minutesPerWeightPoint) / BLOCK_DURATION_MINUTES);
@@ -111,9 +98,10 @@ export const regenerateWeek = functions
         totalIdealBlocks += ideal;
       });
 
+      // Ajuste fino (para erros de arredondamento)
       let diff = totalAvailableSlots - totalIdealBlocks;
       let discIndex = 0;
-      while (diff !== 0 && disciplines.length > 0) {
+      while (diff !== 0) {
         const discId = disciplines[discIndex % disciplines.length].id;
         if (diff > 0) {
           idealBlocksPerDiscipline[discId]++;
@@ -126,24 +114,24 @@ export const regenerateWeek = functions
         if (discIndex > disciplines.length * 2 && diff !== 0) break;
       }
 
-
+      // 3. Lógica de Distribuição Diária
       const finalBlocks: NewScheduledBlock[] = [];
       const blocksPlacedPerDiscipline: { [key: string]: number } = {};
       disciplines.forEach((d) => { blocksPlacedPerDiscipline[d.id] = 0; });
 
-      // Iterate through each day of the week (0-6)
-      for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
-        const availableHours = availabilityMap.get(dayIndex) || 0;
-        let slotsForThisDay = Math.floor((availableHours * 60) / BLOCK_DURATION_MINUTES);
+      for (let i = 0; i < 7; i++) {
+        const currentDayAvailability = availability.find((a) => a.day === i);
+        if (!currentDayAvailability || currentDayAvailability.hours === 0) continue;
+
+        const slotsForThisDay = Math.floor((currentDayAvailability.hours * 60) / BLOCK_DURATION_MINUTES);
+        let slotsFilledToday = 0;
         let disciplinePointer = 0;
 
-        // Fill the slots for the current day
-        while (slotsForThisDay > 0 && disciplinePointer < disciplines.length) {
-          const currentDiscipline = disciplines[disciplinePointer];
-
+        while (slotsFilledToday < slotsForThisDay && disciplinePointer < disciplines.length * totalAvailableSlots) {
+          const currentDiscipline = disciplines[disciplinePointer % disciplines.length];
           if (blocksPlacedPerDiscipline[currentDiscipline.id] < idealBlocksPerDiscipline[currentDiscipline.id]) {
             const blockDate = new Date(weekStart);
-            blockDate.setDate(blockDate.getDate() + dayIndex);
+            blockDate.setDate(blockDate.getDate() + i);
 
             finalBlocks.push({
               userId: userId,
@@ -151,42 +139,35 @@ export const regenerateWeek = functions
               disciplineId: currentDiscipline.id,
               disciplineName: currentDiscipline.name,
               durationMinutes: BLOCK_DURATION_MINUTES,
-              studyType: "theory",
+              studyType: "theory", 
               date: admin.firestore.Timestamp.fromDate(blockDate),
+              importanceWeight: currentDiscipline.importanceWeight, // <--- SALVANDO O PESO
             });
             blocksPlacedPerDiscipline[currentDiscipline.id]++;
-            slotsForThisDay--;
+            slotsFilledToday++;
           }
-          // Move to the next discipline to ensure distribution
           disciplinePointer++;
         }
       }
 
+      // 4. Salvar no Firestore
       const batch = db.batch();
       const blocksRef = db.collection("users").doc(userId).collection("scheduled_blocks");
-      const oldBlocksQuery = blocksRef
-        .where("planId", "==", planId) // Filter by planId as well
-        .where("date", ">=", admin.firestore.Timestamp.fromDate(weekStart))
-        .where("date", "<=", admin.firestore.Timestamp.fromDate(weekEnd));
-
+      const oldBlocksQuery = blocksRef.where("date", ">=", weekStart).where("date", "<=", weekEnd);
       const oldBlocksSnap = await oldBlocksQuery.get();
-      oldBlocksSnap.forEach((doc) => batch.delete(doc.ref));
 
-      finalBlocks.forEach((block) => {
-        const newDocRef = blocksRef.doc(); // Create a new doc ref for each block
-        batch.set(newDocRef, block);
-      });
+      oldBlocksSnap.forEach((doc) => batch.delete(doc.ref));
+      finalBlocks.forEach((block) => batch.set(blocksRef.doc(), block));
 
       await batch.commit();
 
       return { success: true, blocksCreated: finalBlocks.length };
     } catch (error) {
-      console.error("Erro detalhado ao replanejar semana: ", error);
+      console.error("Erro ao replanejar semana: ", error);
       if (error instanceof functions.https.HttpsError) {
         throw error;
       }
-      throw new functions.https.HttpsError("internal", "Falha interna ao gerar o planejamento.", { details: (error as Error).message });
+      throw new functions.https.HttpsError("internal", "Falha ao gerar o planejamento.");
     }
   });
-
-// Adicionando uma linha vazia no final para corrigir eol-last implicitamente
+  

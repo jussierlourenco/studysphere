@@ -44,7 +44,7 @@ export default function PlanejamentoPage() {
   const [loadingReplan, setLoadingReplan] = useState(false);
   const [currentDate, setCurrentDate] = useState(new Date());
   
-  // ESTADO DA DISPONIBILIDADE
+  // ESTADO DA DISPONIBILIDADE (Controlado pelo Modal/LocalStorage)
   const [availability, setAvailability] = useState<DailyAvailability[]>(DEFAULT_AVAILABILITY);
 
   const { toast } = useToast();
@@ -52,7 +52,7 @@ export default function PlanejamentoPage() {
   const weekStart = startOfWeek(currentDate, { locale: ptBR });
   const weekEnd = endOfWeek(currentDate, { locale: ptBR });
 
-  // --- EFEITO 1: Carregar Disponibilidade do LocalStorage (Roda 1 vez) ---
+  // Efeito para carregar a disponibilidade do LocalStorage (Executa 1 vez)
   useEffect(() => {
       const saved = localStorage.getItem('study_availability');
       if (saved) {
@@ -64,7 +64,7 @@ export default function PlanejamentoPage() {
       }
   }, []); 
 
-  // --- EFEITO 2: Buscar Blocos do Firestore (Roda ao mudar user/date) ---
+  // Efeito para buscar Blocos do Firestore (Executa ao mudar user/date)
   useEffect(() => {
     if (!currentUser) {
         setLoading(false);
@@ -109,10 +109,8 @@ export default function PlanejamentoPage() {
   const handleReplan = async () => {
     if (!currentUser) return;
 
-    // --- CORREÇÃO: Remover a verificação de placeholder que bloqueia o ID real ---
     if (DUMMY_PLAN_ID === "vK3bHnBn0Ua0edMtJ10R") {
-        // Apenas um AVISO se for o placeholder, mas permitindo o teste (com um ID real)
-        toast({ title: "Aviso", description: "Usando ID fixo para o planejamento.", variant: "default" });
+        toast({ title: "Aviso de Configuração", description: "O ID do plano é o placeholder, mas permitindo o teste.", variant: "default" });
     }
 
     const totalWeeklyHours = availability.reduce((sum, day) => sum + day.hours, 0);
@@ -127,7 +125,7 @@ export default function PlanejamentoPage() {
       const result = await regenerateWeek({
         planId: DUMMY_PLAN_ID,
         weekStartDateString: weekStart.toISOString(),
-        availability: availability, 
+        availability: availability, // ENVIANDO O ESTADO REAL
       });
 
       console.log("Resultado da Cloud Function:", result.data);
@@ -149,7 +147,7 @@ export default function PlanejamentoPage() {
 
   return (
     <div className="w-full h-full flex flex-col">
-      {/* ... (Estrutura do Return - Mantida) ... */}
+      {/* 1. Cabeçalho */}
       <div className="flex justify-between items-center mb-6">
         {/* Navegação da Semana */}
         <div className="flex items-center gap-2">

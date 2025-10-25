@@ -1,71 +1,102 @@
 // src/types/types.ts
-
 import { Timestamp } from "firebase/firestore";
 
-// ... (seus tipos existentes, como AuthFormData, ficam aqui)
+// --- 1. GERAL / UTILITÁRIOS ---
+
+// (Se você tiver um tipo para dados de formulário AuthFormData, ele iria aqui)
+
+// Define as horas de trabalho do usuário (usado no Planejamento)
+export type DailyAvailability = {
+  day: number; // 0 = Dom, 1 = Seg, ..., 6 = Sab
+  dayName: string; 
+  hours: number;
+};
+
+
+// --- 2. GESTÃO DE CONTEÚDO (Hierarquia) ---
 
 // Define o que é um Plano de Estudos
 export type StudyPlan = {
   id: string; // O ID do documento do Firestore
   name: string;
   targetDate: Timestamp; // Data da prova
-  imageUrl?: string | null; // Imagem do card (opcional)
-  userId: string; // ID do usuário dono do plano
+  imageUrl?: string | null;
+  userId: string;
   createdAt: Timestamp;
   
-  // Estatísticas denormalizadas para leitura rápida
-  // Vamos criar isso no Firestore
   summary_stats: {
     totalDisciplines: number;
     totalTopics: number;
     completedTopics: number;
   };
 };
-// src/types/types.ts
-
-import { Timestamp } from "firebase/firestore";
-
-// ... (seus tipos StudyPlan e AuthFormData ficam aqui) ...
 
 // Define o que é uma Disciplina (dentro de um Plano)
-export type PlanDiscipline = {
-  id: string; // O ID do documento do Firestore
+// Usamos 'Discipline' para consistência nos componentes.
+export type Discipline = {
+  id: string; 
   name: string;
-  planId: string; // ID do plano pai
-  userId: string; // ID do usuário dono
+  planId: string;
+  userId: string;
   createdAt: Timestamp;
-  importanceWeight: number; // O "Peso de Pareto" (ex: 1 a 5)
+  importanceWeight: number; // O "Peso de Pareto" (1 a 5)
   
-  // Estatísticas denormalizadas para o card
   summary_stats: {
     totalTopics: number;
     completedTopics: number;
   };
 };
 
-// (Opcional, mas bom já ter) Define o que é um Tópico
-export type PlanTopic = {
-  id: string; // O ID do documento
+// Define o que é um Tópico (Edital Verticalizado)
+// Usamos 'Topic' para consistência nos componentes.
+export type Topic = {
+  id: string; 
   name: string;
   isCompleted: boolean;
-  order: number; // Para ordenar os tópicos
+  
+  // order?: number; // Removido 'order' pois não usamos ele na lógica principal ainda
+  completedAt?: Timestamp | null; // Quando foi concluído
+  
   disciplineId: string;
   planId: string;
   userId: string;
+  createdAt: Timestamp;
 };
-// src/types/types.ts
-import { Timestamp } from "firebase/firestore";
 
-// ... (seus tipos StudyPlan, AuthFormData, Discipline, e Topic) ...
 
-// Adicione este novo tipo
+// --- 3. PLANEJAMENTO E EXECUÇÃO ---
+
+// Define um Bloco de Estudo agendado (usado no módulo Planejamento)
 export type ScheduledBlock = {
   id: string;
   userId: string;
   planId: string;
   disciplineId: string;
-  disciplineName: string; // Denormalizado para leitura rápida
-  date: Timestamp; // O dia em que deve ser feito
-  durationMinutes: number; // Ex: 80 (para 1h20min)
-  studyType: 'theory' | 'revision' | 'questions'; // O ícone (livro, repeat, gráfico)
+  disciplineName: string; // Denormalizado
+  date: Timestamp;
+  durationMinutes: number;
+  studyType: 'theory' | 'revision' | 'questions';
+  importanceWeight: number; // NOVO: Peso para colorir (Pareto)
+};
+// src/types/types.ts
+import { Timestamp } from "firebase/firestore";
+
+// ... (seus tipos existentes) ...
+
+// Define uma tarefa de Revisão Agendada (SRS)
+export type Review = {
+  id: string;
+  userId: string;
+  planId: string;
+  disciplineId: string;
+  topicId: string;
+  topicName: string; // Denormalizado para facilitar a exibição
+  disciplineName: string; // Denormalizado
+  
+  dueDate: Timestamp; // A data em que a revisão deve ser feita
+  originalStudyDate: Timestamp; // Data do estudo que gerou esta revisão
+  intervalDays: number; // Intervalo de tempo (ex: 30, 60, 120 dias)
+  
+  status: 'programmed' | 'completed' | 'late' | 'ignored';
+  completedAt?: Timestamp | null;
 };

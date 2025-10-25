@@ -78,10 +78,6 @@ export type ScheduledBlock = {
   studyType: 'theory' | 'revision' | 'questions';
   importanceWeight: number; // NOVO: Peso para colorir (Pareto)
 };
-// src/types/types.ts
-import { Timestamp } from "firebase/firestore";
-
-// ... (seus tipos existentes) ...
 
 // Define uma tarefa de Revisão Agendada (SRS)
 export type Review = {
@@ -99,4 +95,28 @@ export type Review = {
   
   status: 'programmed' | 'completed' | 'late' | 'ignored';
   completedAt?: Timestamp | null;
+};
+
+// Define uma Sessão de Estudo Registrada (log)
+export type StudySession = {
+  id: string;
+  userId: string;
+  planId: string;
+  disciplineId: string;
+  disciplineName: string; // Denormalizado
+  
+  date: Timestamp; // Data e hora do registro
+  durationSeconds: number; // Tempo de estudo (em segundos)
+  studyType: 'theory' | 'revision' | 'questions' | 'reading'; // O que foi feito
+  
+  // Métricas de desempenho
+  questionsAttempted: number;
+  questionsCorrect: number;
+  
+  // Outras métricas
+  pagesRead: number;
+  notes?: string;
+  
+  // Relacionamentos: Quais tópicos foram cobertos nesta sessão
+  topicIds: string[]; 
 };

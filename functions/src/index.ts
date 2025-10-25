@@ -170,4 +170,91 @@ export const regenerateWeek = functions
       throw new functions.https.HttpsError("internal", "Falha ao gerar o planejamento.");
     }
   });
-  
+  // functions/src/index.ts (Abaixo de regenerateWeek)
+
+// ... (imports, tipos, regenerateWeek function) ...
+
+/**
+ * Funções de Utilidade para o SRS
+ */
+const SRS_INTERVALS_DAYS = [1, 7, 30, 90, 180]; // 1d, 7d, 30d, 90d, 180d
+
+function calculateDueDate(originalDate: Date, intervalDays: number): Date {
+    const dueDate = new Date(originalDate);
+    dueDate.setDate(dueDate.getDate() + intervalDays);
+    return dueDate;
+}
+
+// Tipo simplificado da sessão que o frontend envia (para o Histórico)
+type StudySessionInput = {
+    planId: string;
+    disciplineId: string;
+    disciplineName: string;
+    studyType: 'theory' | 'revision' | 'questions' | 'reading';
+    topicIds: string[]; // IDs dos tópicos estudados (vazio se for revisão/questões)
+    date: admin.firestore.Timestamp | Date; // O frontend pode enviar Date() ou um Timestamp
+};
+
+
+// ---- A FUNÇÃO CHAMÁVEL "AGENDAR REVISÕES" ----
+
+export const scheduleReviews = functions
+    .region("southamerica-east1") // Mantenha sua região
+    .https.onCall(async (data: StudySessionInput, context: CallableContext) => {
+        if (!context.auth) {
+            throw new functions.https.HttpsError("unauthenticated", "Usuário não autenticado.");
+        }
+        const userId = context.auth.uid;
+        
+        // 1. Verificação de Regras
+        // Apenas sessões de 'theory' ou 'reading' (estudo novo) geram revisões
+        if (data.studyType !== 'theory' && data.studyType !== 'reading') {
+            return { success: false, message: "Apenas estudos de teoria/leitura geram novas revisões." };
+        }
+        
+        if (!data.topicIds || data.topicIds.length === 0) {
+            return { success: false, message: "Sessão sem tópicos associados não gera revisões." };
+        }
+
+        const batch = db.batch();
+        const reviewsRef = db.collection("users").doc(userId).collection("reviews");
+        
+        // O frontend envia a data da sessão. Garantimos que seja um objeto Date.
+        const originalStudyDate = (data.date instanceof Date) ? data.date : (data.date as admin.firestore.Timestamp).toDate();
+        
+        let reviewsScheduledCount = 0;
+
+        // 2. Itera sobre todos os tópicos cobertos na sessão
+        for (const topicId of data.topicIds) {
+            
+            // É complexo buscar o nome do tópico aqui de forma eficiente.
+            // Vamos criar a revisão com dados temporários e o frontend fará o display.
+            const topicName = "Tópico Associado"; 
+
+            // 3. Cria a tarefa de revisão para cada intervalo
+            for (const intervalDays of SRS_INTERVALS_DAYS) {
+                
+                const dueDate = calculateDueDate(originalStudyDate, intervalDays);
+                
+                const newReviewRef = reviewsRef.doc();
+                batch.set(newReviewRef, {
+                    userId: userId,
+                    planId: data.planId,
+                    disciplineId: data.disciplineId,
+                    topicId: topicId,
+                    topicName: topicName, 
+                    disciplineName: data.disciplineName,
+                    dueDate: admin.firestore.Timestamp.fromDate(dueDate),
+                    originalStudyDate: admin.firestore.Timestamp.fromDate(originalStudyDate),
+                    intervalDays: intervalDays,
+                    status: 'programmed',
+                    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+                });
+                reviewsScheduledCount++;
+            }
+        }
+        
+        await batch.commit();
+
+        return { success: true, reviewsScheduled: reviewsScheduledCount };
+    });

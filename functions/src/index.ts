@@ -58,6 +58,7 @@ export const regenerateWeek = functions
     const weekStart = new Date(weekStartDateString);
     const weekEnd = endOfWeek(weekStart);
 
+    const finalBlocks: any[] = [];
     try {
       // --- 3. Lógica do Pareto (O Cérebro) ---
 
@@ -118,7 +119,6 @@ export const regenerateWeek = functions
       
       // --- 4. Distribuir os blocos na semana (Round-Robin) ---
       
-      const finalBlocks: any[] = [];
       let dayIndex = 0;
       newBlocksPool.forEach(block => {
         // Pula dias sem horas disponíveis

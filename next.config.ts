@@ -18,7 +18,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: '/www/vscode-theme.css',
-        destination: '/_next/static/css/null.css', // Redirect to a non-existent but valid-looking path
+        destination: '/_next/static/empty.css', // Redirect to a non-existent but valid-looking path
         permanent: true,
       },
     ];

@@ -24,7 +24,7 @@ import {
 // 1. Definir nossa estrutura de links de navegação
 const navLinks = [
   // CORREÇÃO CRÍTICA: O link 'Home' deve ser a raiz '/' para a nova página do painel.
-  { name: "Home", href: "/dashboard", icon: Home }, // <-- CORRIGIDO para a raiz do domínio
+  { name: "Home", href: "/", icon: Home }, // <-- CORRIGIDO para a raiz do domínio
   { name: "Planos", href: "/planos", icon: LayoutGrid },
   { name: "Planejamento", href: "/planejamento", icon: CalendarDays },
   { name: "Revisões", href: "/revisoes", icon: Repeat },

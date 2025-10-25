@@ -18,7 +18,7 @@ export default function Home() {
     if (!loading && currentUser) {
       // Se não estiver carregando e o usuário EXISTIR,
       // redirecione para o dashboard
-      router.push("/dashboard");
+      router.push("/");
     }
   }, [currentUser, loading, router]);
 

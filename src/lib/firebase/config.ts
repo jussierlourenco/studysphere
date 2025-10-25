@@ -1,3 +1,4 @@
+// src/lib/firebase/config.ts
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getAuth, connectAuthEmulator } from "firebase/auth";
 import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
@@ -15,17 +16,21 @@ const firebaseConfig = {
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 const auth = getAuth(app);
 const db = getFirestore(app);
-// --- CORRECTION: Specify the region ---
-const functions = getFunctions(app, "southamerica-east1"); // Match region in functions/src/index.ts
+// Garanta que a região aqui ("southamerica-east1") é a mesma da sua Cloud Function
+const functions = getFunctions(app, "southamerica-east1");
 
-if (process.env.NODE_ENV === "development" && typeof window !== 'undefined' && window.location.hostname === "localhost") {
+// --- CORREÇÃO APLICADA AQUI ---
+// Removemos a verificação '&& window.location.hostname === "localhost"'
+if (process.env.NODE_ENV === "development" && typeof window !== 'undefined') {
+  console.log("DEV Mode Detected - Attempting Emulator Connection..."); // Log para confirmar
   try {
     connectAuthEmulator(auth, "http://localhost:9099");
     connectFirestoreEmulator(db, "localhost", 8080);
+    console.log("Attempting to connect to Functions emulator on localhost:5001"); // Log para confirmar
     connectFunctionsEmulator(functions, "localhost", 5001);
-    console.log("Connecting to Firebase emulators");
+    console.log("Successfully connected to Firebase emulators"); // Log para confirmar
   } catch (e) {
-    console.error("Error connecting to Firebase emulators. This is normal if you are not running them.", e);
+    console.error("Error connecting to Firebase emulators. Ensure they are running.", e);
   }
 }
 

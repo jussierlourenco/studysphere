@@ -31,7 +31,7 @@ export const regenerateWeek = functions
   // Se seu projeto está em "us-central1", mude aqui.
   .region("us-central1")
   .https.onCall(async (data, context) => {
-    // 1. Validar Autenticação (REMOVIDO - onCall já faz isso)
+    // 1. onCall já valida autenticação.
     if (!context.auth) {
       throw new functions.https.HttpsError(
         "unauthenticated",
@@ -123,7 +123,7 @@ export const regenerateWeek = functions
       let dayIndex = 0;
       newBlocksPool.forEach(block => {
         // Pula dias sem horas disponíveis
-        while(availability[dayIndex % 7].hours === 0) {
+        while(availability[dayIndex % 7]?.hours === 0) {
           dayIndex++;
         }
         
@@ -145,6 +145,7 @@ export const regenerateWeek = functions
 
       // a. Deletar blocos antigos da semana
       const oldBlocksQuery = blocksRef
+        .where("planId", "==", planId)
         .where("date", ">=", weekStart)
         .where("date", "<=", weekEnd);
       const oldBlocksSnap = await oldBlocksQuery.get();
